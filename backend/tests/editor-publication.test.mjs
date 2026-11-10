@@ -184,3 +184,64 @@ describe('已播立场与主持人收尾的发布边界', () => {
     expect(await closeRoom(f, roomId, line + unsupported)).toBe(line);
   });
 });
+
+describe('正常开播后，以两方原话核对提案中的决定与立场', () => {
+  const fixture = useEngineFixture();
+  const topic = '场馆的门应该提前开吗？';
+  const agreed = '双方一致主张提前开门';
+  const disputed = '双方对是否提前开门存在分歧';
+  const first = '我支持场馆提前开门。';
+  const opposite = '我反对场馆提前开门。';
+  const closingTurn = '这条补充意见也应该播出。';
+  it.each([
+    ['相反的立场不能作为肯定共识', first, opposite, 'consensus', agreed, false],
+    ['同一行动两人都赞成', first, '我也赞成场馆提前开门。', 'consensus', agreed, true],
+    ['两人都反对也不能发布肯定共识', opposite, '我不赞成场馆提前开门。', 'consensus', agreed, false],
+    ['两人均表示反对时可以发布否定共识', opposite, '我不赞成场馆提前开门。', 'consensus', '双方都反对场馆提前开门', true],
+    ['条件不同不能写成无条件共识', '若有人值班，我赞同场馆提前开门。', '仅在双休日我才主张场馆提前开门。', 'consensus', agreed, false],
+    ['不能去掉两人相同的前提', '只有安排值班，我才赞成提前开门。', '只有安排值班，我才支持提前开门。', 'consensus', agreed, false],
+    ['相同条件和行动可共同认可', '我赞成满员时暂停售票。', '我建议满员时暂停售票。', 'consensus', '双方主张满员时暂停售票', true],
+    ['两人说的触发条件不同', '我赞成满员时暂停售票。', '我赞成检票设备故障时暂停售票。', 'consensus', '双方主张满员时暂停售票', false],
+    ['同一条件下不能把相反操作合并', '我赞成满员时暂停售票。', '我主张满员时恢复售票。', 'consensus', '双方主张满员时暂停售票', false],
+    ['两位支持暂停不能归因为支持恢复', '我赞成满员时暂停售票。', '我赞成满员时暂停售票。', 'consensus', '双方主张满员时恢复售票', false],
+    ['条件不同不能把表面正反判为分歧', '我赞成满员时暂停售票。', '我反对检票设备故障时暂停售票。', 'disagreement', '双方对是否满员时暂停售票意见不同', false],
+    ['原话说的是两项决定', first, '我反对场馆提前售票。', 'disagreement', disputed, false],
+    ['赞同同一安排不能写成分歧', first, '我赞同场馆提前开门。', 'disagreement', disputed, false],
+    ['另一个议题的共识不能借用本题原话', first, first, 'consensus', '双方同意场馆提前售票', false],
+    ['两方确实就同一决定意见相反', first, opposite, 'disagreement', disputed, true],
+    ['新议题上的否定用语', '我建议推迟提交报告。', '我不赞成推迟提交报告。', 'disagreement', '双方对是否推迟提交报告意见不同', true],
+  ])('%s', async (_, left, right, kind, text, publish) => {
+    const f = fixture();
+    const engine = createEngine({ db: f.db, model: f.model, log() {} });
+    const question = text.includes('报告') ? '报告何时提交？' : text.includes('售票') ? '何时应该停止售票？' : topic;
+    const { roomId } = engine.create({ topic: question, expertCount: 2, stepLimit: 3 });
+    f.model.proposals.roster = f.guests.slice(0, 3);
+    f.model.proposals.opening = { id: 'open', speakerId: 'host', text: question };
+    f.model.discuss = async ({ transcript }) => {
+      const step = transcript.length;
+      const turn = [left, right, closingTurn][step - 1];
+      return {
+        candidates: [{ id: 'c-' + step, speakerId: step === 2 ? 'engineer' : 'manager',
+          intent: 'rebut', replyTo: transcript.at(-1).speechId, text: turn }],
+        hostFollowUp: null, insights: step === 3 ? [{ kind, text, sourceIds: transcript.slice(1).map(s => s.speechId) }] : [],
+      };
+    };
+    const conclusion = (kind === 'consensus' ? '本场共识：' : '本场分歧：') + text + '。';
+    f.model.proposals.summary = conclusion;
+    expect(engine.requestRoster(roomId).status).toBe(202);
+    await engine.drain();
+    expect(engine.start(roomId).status).toBe(200);
+    await engine.drain();
+
+    const { snapshot, frames, citations } = readPublic(f, roomId, 0);
+    expect(snapshot.state).toBe('ended');
+    expect(frames.filter(e => e.event === 'speech.published').map(e => e.data.speech.text)).toEqual([question, left, right, closingTurn]);
+    const proposals = publish ? [{ kind, text }] : [];
+    const observable = insight => ({ kind: insight.kind, text: insight.text });
+    expect.soft(frames.filter(e => e.event === 'insight.published').map(e => observable(e.data.insight)), '公开事件').toEqual(proposals);
+    expect.soft(snapshot.insights.map(observable), 'SQLite 快照').toEqual(proposals);
+    expect.soft(citations, '已写入引文').toEqual(publish ? snapshot.speeches.slice(1, 3).map(s => s.speechId) : []);
+    expect.soft(snapshot.summary.includes(conclusion), '主持总结：' + snapshot.summary).toBe(publish);
+    expect(frames.filter(e => e.event === 'room.ended').map(e => e.data.summary)).toEqual([snapshot.summary]);
+  });
+});
