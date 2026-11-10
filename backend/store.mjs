@@ -1,15 +1,38 @@
 import assert from 'node:assert/strict';
 
-export function transaction(db, action, begin = 'BEGIN IMMEDIATE') {
-  db.exec(begin);
-  try {
-    const result = action();
-    db.exec('COMMIT');
-    return result;
-  } catch (error) {
-    db.exec('ROLLBACK');
-    throw error;
+const subscribers = new WeakMap();
+const changedRooms = new WeakMap();
+
+export function onCommit(db, callback) {
+  let listeners = subscribers.get(db);
+  if (!listeners) {
+    listeners = new Set();
+    subscribers.set(db, listeners);
   }
+  listeners.add(callback);
+  return () => listeners.delete(callback);
+}
+
+export function transaction(db, action, begin = 'BEGIN IMMEDIATE') {
+  const changed = new Set();
+  db.exec(begin);
+  changedRooms.set(db, changed);
+  let result;
+  try {
+    result = action();
+    db.exec('COMMIT');
+  } catch (error) {
+    if (db.isTransaction) db.exec('ROLLBACK');
+    throw error;
+  } finally {
+    changedRooms.delete(db);
+  }
+  for (const roomId of changed) {
+    for (const listener of subscribers.get(db) ?? []) {
+      try { listener(roomId); } catch { /* Readers can replay after a disconnect. */ }
+    }
+  }
+  return result;
 }
 
 export function cursor(db, roomId) {
@@ -22,6 +45,7 @@ export function emit(db, roomId, type, fields) {
   const seq = cursor(db, roomId) + 1;
   db.prepare('INSERT INTO events(room_id, seq, type, payload_json) VALUES(?, ?, ?, ?)')
     .run(roomId, seq, type, JSON.stringify({ roomId, ...fields }));
+  changedRooms.get(db)?.add(roomId);
   return seq;
 }
 

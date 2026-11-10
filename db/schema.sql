@@ -146,4 +146,75 @@ BEGIN
     SELECT RAISE(ABORT, 'citation must refer to an earlier speech');
 END;
 
+-- Immutable public frames retain each published version, including the sources shown at that time.
+CREATE TRIGGER IF NOT EXISTS events_require_insight BEFORE INSERT ON events
+WHEN NEW.type = 'insight.published' AND NOT EXISTS (
+    SELECT 1 FROM insights i
+    WHERE i.room_id = NEW.room_id AND i.seq = NEW.seq
+      AND i.seq = json_extract(NEW.payload_json, '$.insight.seq')
+      AND i.id = json_extract(NEW.payload_json, '$.insight.insightId')
+      AND i.kind = json_extract(NEW.payload_json, '$.insight.kind')
+      AND i.text = json_extract(NEW.payload_json, '$.insight.text')
+      AND json_extract(NEW.payload_json, '$.insight.citations') = (
+          SELECT json_group_array(json_object('speechId', c.speech_id) ORDER BY c.position)
+          FROM citations c WHERE c.room_id = i.room_id AND c.insight_id = i.id)
+      AND 2 <= (SELECT COUNT(DISTINCT s.guest_id) FROM citations c
+          JOIN published_speeches s ON s.room_id = c.room_id AND s.id = c.speech_id
+          WHERE c.room_id = i.room_id AND c.insight_id = i.id AND s.seq < i.seq)
+)
+BEGIN
+    SELECT RAISE(ABORT, 'insight event must match its record and ordered sources from two speakers');
+END;
+
+-- A revision must claim a fresh event sequence before replacing the current citations.
+CREATE TRIGGER IF NOT EXISTS insights_revision_sequence BEFORE UPDATE ON insights
+WHEN NEW.room_id <> OLD.room_id OR NEW.id <> OLD.id
+  OR NEW.seq <> (SELECT COALESCE(MAX(seq), 0) + 1 FROM events WHERE room_id = OLD.room_id)
+BEGIN
+    SELECT RAISE(ABORT, 'insight revision requires a new publication');
+END;
+CREATE TRIGGER IF NOT EXISTS insights_no_delete BEFORE DELETE ON insights
+BEGIN
+    SELECT RAISE(ABORT, 'published insights cannot be deleted');
+END;
+CREATE TRIGGER IF NOT EXISTS citations_no_late_insert BEFORE INSERT ON citations
+WHEN EXISTS (
+    SELECT 1 FROM insights i JOIN events e ON e.room_id = i.room_id AND e.seq = i.seq
+    JOIN published_speeches s ON s.room_id = i.room_id AND s.id = NEW.speech_id AND s.seq < i.seq
+    JOIN events se ON se.room_id = s.room_id AND se.seq = s.seq AND se.type = 'speech.published'
+    WHERE i.room_id = NEW.room_id AND i.id = NEW.insight_id)
+BEGIN
+    SELECT RAISE(ABORT, 'citation changes require a new insight publication');
+END;
+CREATE TRIGGER IF NOT EXISTS citations_no_update BEFORE UPDATE ON citations
+BEGIN
+    SELECT RAISE(ABORT, 'citation changes require a new insight publication');
+END;
+CREATE TRIGGER IF NOT EXISTS citations_no_published_delete BEFORE DELETE ON citations
+WHEN EXISTS (
+    SELECT 1 FROM insights i JOIN events e ON e.room_id = i.room_id AND e.seq = i.seq
+    WHERE i.room_id = OLD.room_id AND i.id = OLD.insight_id)
+BEGIN
+    SELECT RAISE(ABORT, 'citation changes require a new insight publication');
+END;
+
+-- The model can reuse candidate IDs in different calls. A room and the input cursor identify
+-- the call whose result was committed. Invalid/model-only candidates have no public speech ID.
+CREATE TABLE IF NOT EXISTS model_candidates (
+    room_id TEXT NOT NULL REFERENCES rooms(id),
+    request_cursor INTEGER NOT NULL,
+    step_no INTEGER NOT NULL,
+    candidate_id TEXT NOT NULL,
+    speaker_id TEXT NOT NULL,
+    intent TEXT NOT NULL,
+    reply_to TEXT,
+    text TEXT NOT NULL,
+    decision TEXT NOT NULL CHECK (decision IN ('selected','not_selected','invalid','silent')),
+    speech_id TEXT,
+    PRIMARY KEY (room_id, step_no, request_cursor, candidate_id),
+    UNIQUE (room_id, speech_id),
+    CHECK ((decision = 'selected') = (speech_id IS NOT NULL)),
+    FOREIGN KEY (room_id, speech_id) REFERENCES published_speeches(room_id, id)
+) STRICT;
+
 COMMIT;

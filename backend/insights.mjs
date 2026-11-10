@@ -1,35 +1,45 @@
 import assert from 'node:assert/strict';
-import { cursor, emit, transaction } from './store.mjs';
+import { cursor, emit } from './store.mjs';
 
-// Called inside a publication transaction. The stage-01 rehearsal keeps its own stable IDs.
-export function appendInsight(db, roomId, { kind, text, sourceIds }, suppliedId) {
-  assert.ok(db.isTransaction, 'publish an insight inside a write transaction');
-  const seq = cursor(db, roomId) + 1;
-  const insightId = suppliedId ?? `I${seq}`;
-  db.prepare('INSERT INTO insights(room_id, id, kind, text, seq) VALUES(?, ?, ?, ?, ?)')
-    .run(roomId, insightId, kind, text, seq);
-  const cite = db.prepare('INSERT INTO citations(room_id, insight_id, speech_id, position) VALUES(?, ?, ?, ?)');
-  sourceIds.forEach((speechId, index) => cite.run(roomId, insightId, speechId, index + 1));
-
-  if (kind === 'disagreement') {
-    const { count } = db.prepare(`
-      SELECT COUNT(DISTINCT s.guest_id) AS count FROM citations c
-      JOIN published_speeches s ON s.room_id = c.room_id AND s.id = c.speech_id
-      WHERE c.room_id = ? AND c.insight_id = ? AND s.seq < ?
-    `).get(roomId, insightId, seq);
-    if (count < 2) {
-      const error = new Error('disagreement requires earlier words from two different guests');
-      error.code = 'INVALID_INSIGHT_SOURCE';
-      throw error;
-    }
-  }
-  const citations = sourceIds.map(speechId => ({ speechId }));
-  emit(db, roomId, 'insight.published', { insight: { insightId, kind, text, citations, seq } });
+export function invalidInsightSource() {
+  return Object.assign(new Error('洞察必须引用本房已播出的至少两位嘉宾的原话。'), { code: 'INVALID_INSIGHT_SOURCE' });
 }
 
-export function publishInsights(db, roomId, proposals) {
-  if (!proposals.length) return;
-  transaction(db, () => {
-    for (const proposal of proposals) appendInsight(db, roomId, proposal);
-  });
+// Validate before changing the current projection. Every published version stays in the event log.
+export function appendInsight(db, roomId, { kind, text, sourceIds, revisesId }, suppliedId) {
+  assert.ok(db.isTransaction, 'publish an insight inside a write transaction');
+  const findSource = db.prepare('SELECT guest_id FROM published_speeches WHERE room_id = ? AND id = ?');
+  const speakers = new Set();
+  for (const id of sourceIds) {
+    const source = findSource.get(roomId, id);
+    if (!source) throw invalidInsightSource();
+    speakers.add(source.guest_id);
+  }
+  if (speakers.size < 2 || new Set(sourceIds).size !== sourceIds.length) throw invalidInsightSource();
+
+  const findSources = db.prepare('SELECT speech_id FROM citations WHERE room_id = ? AND insight_id = ? ORDER BY position');
+  const previous = revisesId
+    ? db.prepare('SELECT id, kind, text FROM insights WHERE room_id = ? AND id = ?').all(roomId, revisesId)
+    : db.prepare('SELECT id, kind, text FROM insights WHERE room_id = ? AND kind = ? AND text = ?').all(roomId, kind, text);
+  if (revisesId && !previous.length) throw invalidInsightSource();
+  for (const prior of previous) {
+    const sources = findSources.all(roomId, prior.id);
+    if (kind === prior.kind && text === prior.text && sources.length === sourceIds.length
+      && sources.every((row, i) => row.speech_id === sourceIds[i])) return;
+  }
+
+  const seq = cursor(db, roomId) + 1;
+  const insightId = revisesId ?? suppliedId ?? `I${seq}`;
+  if (revisesId) {
+    db.prepare('UPDATE insights SET kind = ?, text = ?, seq = ? WHERE room_id = ? AND id = ?')
+      .run(kind, text, seq, roomId, insightId);
+    db.prepare('DELETE FROM citations WHERE room_id = ? AND insight_id = ?').run(roomId, insightId);
+  } else {
+    db.prepare('INSERT INTO insights(room_id, id, kind, text, seq) VALUES(?, ?, ?, ?, ?)')
+      .run(roomId, insightId, kind, text, seq);
+  }
+  const cite = db.prepare('INSERT INTO citations(room_id, insight_id, speech_id, position) VALUES(?, ?, ?, ?)');
+  sourceIds.forEach((speechId, index) => cite.run(roomId, insightId, speechId, index + 1));
+  const citations = sourceIds.map(speechId => ({ speechId }));
+  emit(db, roomId, 'insight.published', { insight: { insightId, kind, text, citations, seq } });
 }

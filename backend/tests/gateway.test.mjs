@@ -1,0 +1,107 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { openDatabase } from '../../db/connection.mjs';
+import { callModel } from '../gateway.mjs';
+import { useEngineFixture } from './support.mjs';
+
+const get = useEngineFixture();
+afterEach(() => vi.useRealTimers());
+const limited = () => Object.assign(new Error('secret upstream detail'), { status: 429 });
+
+it('A 的 429 退避释放项目名额给 B；缺少 Retry-After 时按有上限的指数退避', async () => {
+  vi.useFakeTimers();
+  const { db, model, room } = get();
+  room({ roomId: 'A' });
+  room({ roomId: 'B' });
+  const logs = [];
+  const options = { db, model, log: row => logs.push(row), maxAttempts: 4, backoffMs: 100, maxBackoffMs: 150 };
+  const times = [];
+  model.summarize = async ({ roomId }) => {
+    expect(db.isTransaction).toBe(false);
+    if (roomId === 'B') return 'B 已总结。';
+    times.push(Date.now());
+    if (times.length < 4) throw limited();
+    return 'A 已总结。';
+  };
+  const pending = Promise.allSettled([callModel(options, 'summary', { roomId: 'A', topic: '私密议题' })]);
+  await vi.advanceTimersByTimeAsync(0);
+  await expect(callModel(options, 'summary', { roomId: 'B' })).resolves.toBe('B 已总结。');
+  await vi.advanceTimersByTimeAsync(400);
+  expect((await pending)[0]).toEqual({ status: 'fulfilled', value: 'A 已总结。' });
+  expect(times.map(t => t - times[0])).toEqual([0, 100, 250, 400]);
+  expect(logs.filter(row => row.roomId === 'A').map(row => row.outcome)).toEqual(['waiting', 'waiting', 'waiting', 'success']);
+  expect(JSON.stringify(logs)).not.toMatch(/secret upstream|私密议题/);
+});
+
+it('项目同一时刻仅一场发起请求；模型调用期间没有写事务', async () => {
+  const { db, model, room } = get();
+  room({ roomId: 'A' });
+  room({ roomId: 'B' });
+  const hold = Promise.withResolvers();
+  const calls = [];
+  model.summarize = async ({ roomId }) => {
+    calls.push(roomId);
+    expect(db.isTransaction).toBe(false);
+    if (roomId === 'A') await hold.promise;
+    return '本场已总结。';
+  };
+  const pending = Promise.all(['A', 'B'].map(roomId => callModel({ db, model }, 'summary', { roomId })));
+  try {
+    await new Promise(resolve => setImmediate(resolve));
+    expect(calls).toEqual(['A']);
+  } finally {
+    hold.resolve();
+    await pending;
+  }
+  expect(calls).toEqual(['A', 'B']);
+});
+
+it('A 进程重开后仍受硬预算限制，B 可使用自己的预算', async () => {
+  const { db, model, room, filename } = get();
+  room({ roomId: 'A' });
+  room({ roomId: 'B' });
+  await callModel({ db, model, roomAttemptLimit: 1 }, 'opening', { roomId: 'A' });
+  const reader = openDatabase(filename);
+  try {
+    const options = { db: reader, model, roomAttemptLimit: 1 };
+    await expect(callModel(options, 'summary', { roomId: 'A' })).rejects.toMatchObject({ code: 'MODEL_BUDGET' });
+    await expect(callModel(options, 'summary', { roomId: 'B' })).resolves.toBe(model.proposals.summary);
+    expect(model.calls.summary.map(call => call.roomId)).toEqual(['B']);
+  } finally {
+    reader.close();
+  }
+});
+
+it('中断正在等待 Retry-After 的 A 后不再请求，B 正常返回', async () => {
+  vi.useFakeTimers();
+  const { db, model, room } = get();
+  room({ roomId: 'A' });
+  room({ roomId: 'B' });
+  const stop = new AbortController();
+  const calls = [];
+  model.summarize = async ({ roomId }) => {
+    calls.push(roomId);
+    if (roomId === 'A') throw Object.assign(limited(), { headers: new Headers({ 'Retry-After': '10' }) });
+    return 'B 已总结。';
+  };
+  const pending = Promise.allSettled([callModel({ db, model, signal: stop.signal }, 'summary', { roomId: 'A' })]);
+  await vi.advanceTimersByTimeAsync(10);
+  stop.abort();
+  expect((await pending)[0]).toMatchObject({ status: 'rejected', reason: { code: 'MODEL_INTERRUPTED' } });
+  await vi.advanceTimersByTimeAsync(10_000);
+  await callModel({ db, model }, 'summary', { roomId: 'B' });
+  expect(calls).toEqual(['A', 'B']);
+});
+
+it.each([
+  ['超过两句的候选', { candidates: [{ id:'p', speakerId:'expert', intent:'rebut', replyTo:'s', text:'先停。再想。再做。' }], insights: [], hostFollowUp: null }],
+  ['试图夹带私有推理', { candidates: [], insights: [], hostFollowUp: null, hiddenReasoning:'secret' }],
+])('%s 在服务端拒绝且不重试，同项目 B 可继续', async (_, proposal) => {
+  const { db, model, room } = get();
+  room({ roomId: 'A' });
+  room({ roomId: 'B' });
+  let attempts = 0;
+  model.discuss = async () => { attempts++; return proposal; };
+  await expect(callModel({ db, model }, 'discussion', { roomId: 'A' })).rejects.toMatchObject({ code: 'MODEL_OUTPUT' });
+  await expect(callModel({ db, model }, 'summary', { roomId: 'B' })).resolves.toBe(model.proposals.summary);
+  expect(attempts).toBe(1);
+});

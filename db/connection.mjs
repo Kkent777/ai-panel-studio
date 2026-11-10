@@ -25,6 +25,7 @@ export function initializeSchema(db) {
   const schema = readFileSync(new URL('./schema.sql', import.meta.url), 'utf8');
   try {
     db.exec(schema);
+    db.exec(readFileSync(new URL('./model-schema.sql', import.meta.url), 'utf8'));
   } catch (error) {
     if (db.isTransaction) db.exec('ROLLBACK');
     throw error;
