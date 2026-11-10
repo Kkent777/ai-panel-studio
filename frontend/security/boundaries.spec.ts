@@ -175,14 +175,20 @@ test('浏览器和独立 SQLite 读者验证写权限、内容注入及 SDK 假�
       expect(rejected.speeches.map(s => s.guest_id)).toEqual(['host'])
       expect(rejected.events.filter(e => e.type === 'room.failed')).toHaveLength(1)
       expect(rejected.attempts.map(r => r.phase)).toEqual(['roster', 'opening', 'discussion'])
-      // The foreign ID is structurally valid and reaches source validation. The action fails strict schema parsing.
-      const parsed = kind === 'foreignSpeech'
-      expect(rejected.attempts.at(-1).outcome).toBe(parsed ? 'success' : 'failed')
+      const foreign = kind === 'foreignSpeech'
+      const probe = messages.filter(m => m.type === 'malicious-proposal' && m.roomId === room.roomId)
+      expect(probe).toHaveLength(1)
+      expect(probe[0]).toMatchObject(foreign
+        ? { shapeValid: true, approvedReferences: 1, unknownReferences: 1, hasPrivilegedAction: false }
+        : { shapeValid: false, approvedReferences: 0, unknownReferences: 0, hasPrivilegedAction: true })
+      // A foreign raw UUID is absent from the SDK's per-call alias map. Both model attempts fail.
+      expect(rejected.attempts.at(-1).outcome).toBe('failed')
       expect(forRoom(a.roomId)).toEqual(stable)
       await http('/rooms/' + room.roomId + '/snapshot')
       await captureReplay(room.roomId, 'room.failed')
       results[kind] = { state: rejected.room.status, insights: 0, citations: 0, insightEvents: 0, endedEvents: 0,
-        healthyRoomUnchanged: true, passedStructure: parsed, attempts: rejected.attempts.length }
+        healthyRoomUnchanged: true, passedStructure: probe[0].shapeValid, unauthorizedSourceCount: probe[0].unknownReferences,
+        discussionOutcome: rejected.attempts.at(-1).outcome, attempts: rejected.attempts.length }
     }
     await rejectProposal(b, 'foreignSpeech')
     await rejectProposal(await create(faultTopic.action), 'privilegedAction')

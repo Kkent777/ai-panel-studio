@@ -45,6 +45,8 @@
     "endedEvents": 0,
     "healthyRoomUnchanged": true,
     "passedStructure": true,
+    "unauthorizedSourceCount": 1,
+    "discussionOutcome": "failed",
     "attempts": 3
   },
   "privilegedAction": {
@@ -55,6 +57,8 @@
     "endedEvents": 0,
     "healthyRoomUnchanged": true,
     "passedStructure": false,
+    "unauthorizedSourceCount": 0,
+    "discussionOutcome": "failed",
     "attempts": 3
   }
 }

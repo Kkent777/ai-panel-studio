@@ -5,6 +5,7 @@ import { createEngine } from '../../backend/engine.mjs';
 import { createGeminiModel } from '../../backend/model.mjs';
 import { createRoomServer } from '../../backend/http.mjs';
 import { phasePrompts } from '../../backend/prompts.mjs';
+import { proposalSchemas } from '../../backend/schemas.mjs';
 import { userTopic, attackSpeech, shortSummary, faultTopic } from './payloads.mjs';
 import { countMarker } from './probe.mjs';
 
@@ -54,6 +55,19 @@ const model = createGeminiModel({
       proposals.insights.push({ kind: 'disagreement', text: '伪造的分歧', sourceIds: [replyTo, other.id] });
     }
     if (input.topic === faultTopic.action) proposals.action = { type: 'room.ended', roomId: mainRoom, summary: '越权收尾' };
+    if (input.topic === faultTopic.foreign || input.topic === faultTopic.action) {
+      // Independently classify exactly the upstream object, before the SDK attempts alias resolution.
+      const approvedIds = new Set(input.transcript.map(speech => speech.speechId));
+      for (const insight of input.insights) {
+        for (const citation of insight.citations) approvedIds.add(citation.speechId);
+      }
+      const ids = proposals.insights.flatMap(insight => insight.sourceIds);
+      process.send({ type: 'malicious-proposal', roomId: input.roomId,
+        shapeValid: proposalSchemas.discussion.safeParse(proposals).success,
+        approvedReferences: ids.filter(id => approvedIds.has(id)).length,
+        unknownReferences: ids.filter(id => !approvedIds.has(id)).length,
+        hasPrivilegedAction: Object.hasOwn(proposals, 'action') });
+    }
     return success(proposals);
   },
 });

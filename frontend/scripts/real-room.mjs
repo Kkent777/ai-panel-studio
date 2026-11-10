@@ -85,11 +85,13 @@ try {
       assert.equal(eventCounts['room.ended'], 1);
       assert.equal(eventCounts['speech.published'], room.speeches.length);
     }
+    const insightHistory = db.prepare(`SELECT payload_json FROM events WHERE room_id = ?
+      AND type = 'insight.published' ORDER BY seq`).all(roomId).map(row => JSON.parse(row.payload_json).insight);
     const artifact = { model: modelName, counts, attempts,
       completedSteps: progress.completedSteps, cursor: room.cursor, eventCounts,
       summaryReadAfterRefresh: room.state === 'ended', roomId, topic: room.topic, expertCount: room.expertCount, stepLimit: room.stepLimit, state: room.state,
       guests: room.guests.map(({guestId, name, role, title, occupation}) => ({guestId, name, role, title, occupation})),
-      speeches: room.speeches, insights: room.insights, summary: room.summary, failure: room.failure };
+      speeches: room.speeches, insights: room.insights, insightHistory, summary: room.summary, failure: room.failure };
     writeFileSync(join(directory, 'gemini-room.json'), JSON.stringify(artifact, null, 2) + '\n', { mode: 0o600 });
     console.log(JSON.stringify({ roomId, state: room.state, counts }));
   } finally { db.close(); }
