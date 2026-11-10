@@ -12,7 +12,7 @@ import { expectPersistedFrame, observeEventSource, prepareRoom } from './browser
 
 const topic = '社区雨伞应该当晚归还，还是允许借到次日？'
 const immediate = '我主张当晚归还，让明早的借用人有伞可取。'
-const tomorrow = '我主张次日归还，晚班居民今晚还需要用伞。'
+const tomorrow = '我主张次日归还，因为晚班居民今晚还需要用伞。'
 const finding = '双方对雨伞最迟应在当晚还是次日归还有分歧。'
 const summary = '本场分歧：' + finding
 

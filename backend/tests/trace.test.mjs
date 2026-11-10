@@ -10,8 +10,8 @@ const rebut = { id: 'model-choice', speakerId: 'merchant', intent: 'rebut', repl
 
 function debate(f) {
   const roomId = f.room();
-  f.addSpeech(roomId, { id: 'T1', speakerId: 'manager', text: '报失电话周末也要接。' });
-  f.addSpeech(roomId, { id: 'T2', speakerId: 'engineer', text: '我赞成先接听报失。' });
+  f.addSpeech(roomId, { id: 'T1', speakerId: 'manager', text: '我主张周末先接听报失。' });
+  f.addSpeech(roomId, { id: 'T2', speakerId: 'engineer', text: '我赞成周末先接听报失。' });
   return roomId;
 }
 
@@ -46,16 +46,16 @@ describe('已播发言的私有来源与版本', () => {
     await runDiscussionRound(f.db, f.model, roomId);
     const before = store.readSnapshot(f.db, roomId);
     const [original] = before.insights;
-    f.addSpeech(roomId, { id: 'T3', speakerId: 'manager', text: '周末先接听，还要有人能冻结。' });
+    f.addSpeech(roomId, { id: 'T3', speakerId: 'manager', text: '我主张周末先接听报失。谁来负责冻结？' });
     f.model.proposals.insights = [{ ...consensus, revisesId: original.insightId,
-      text: '双方主张周末有人接听报失。', sourceIds: ['T3', 'T2'] }];
+      text: '双方主张周末先接听报失。', sourceIds: ['T3', 'T2'] }];
     await runDiscussionRound(f.db, f.model, roomId);
     const revisions = store.replayEvents(f.db, roomId, before.cursor);
     const onScreen = revisions.reduce(applyEvent, before);
     const refreshed = store.readSnapshot(f.db, roomId);
     expect(onScreen.insights).toEqual(refreshed.insights);
     expect(refreshed.insights).toEqual([{
-      ...original, text: '双方主张周末有人接听报失。', seq: refreshed.cursor,
+      ...original, text: '双方主张周末先接听报失。', seq: refreshed.cursor,
       citations: [{ speechId: 'T3' }, { speechId: 'T2' }],
     }]);
     expect(store.replayEvents(f.db, roomId, 0).find(frame => frame.id === original.seq).data.insight).toEqual(original);

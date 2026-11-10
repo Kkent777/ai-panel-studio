@@ -1,3 +1,5 @@
+import { supportsFinding } from './stance-evidence.mjs';
+
 // Inspect the speaker's own words. Question marks in a quoted title and a
 // third party's quoted "我支持…" do not describe this speaker's speech act.
 function ownWords(text) {
@@ -32,6 +34,12 @@ export function canCitePosition({ role, text }) {
   });
 }
 
+export function supportedInsight(insight, sources, topic, questions) {
+  return sources.every(source => source && canCitePosition(source))
+    && new Set(sources.map(source => source.guestId)).size >= 2
+    && supportsFinding(insight, sources, topic, questions);
+}
+
 const endSentence = text => /[。！？!?…]$/u.test(text) ? text : text + '。';
 
 // Recheck current sources when closing a room restored from an older database.
@@ -40,9 +48,15 @@ export function closingEvidence(snapshot) {
   const guests = new Map(snapshot.guests.map(guest => [guest.guestId, guest]));
   const published = new Map(snapshot.speeches.map(speech => [speech.speechId, speech]));
   const findings = snapshot.insights.slice(-12).filter(insight => {
-    const sources = insight.citations.map(citation => published.get(citation.speechId));
-    return sources.every(speech => speech && canCitePosition({ ...speech, role: guests.get(speech.guestId)?.role }))
-      && new Set(sources.map(speech => speech.guestId)).size >= 2;
+    const sources = insight.citations.map(citation => {
+      const speech = published.get(citation.speechId);
+      return speech && { ...guests.get(speech.guestId), ...speech };
+    });
+    if (sources.some(source => !source)) return false;
+    const last = Math.max(...sources.map(source => source.seq));
+    const questions = snapshot.speeches.filter(speech => speech.seq < last && guests.get(speech.guestId)?.role === 'host')
+      .map(speech => speech.text);
+    return supportedInsight(insight, sources, snapshot.topic, questions);
   }).map(({ kind, text }) => (kind === 'consensus' ? '本场共识：' : '本场分歧：') + endSentence(text));
   const speeches = snapshot.speeches.slice(-16).map(speech => {
     const guest = guests.get(speech.guestId);

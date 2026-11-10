@@ -10,8 +10,8 @@ import { createRoomServer } from '../../backend/http.mjs'
 import { observeEventSource, prepareRoom } from '../integration/browser-room'
 import { apiPort, uiOrigin } from '../playwright.occupation.config'
 
-const doctorSpeech = '整点发车，夜班交接的人才能估算等多久。'
-const finding = '文舒主张随到随走，夏盈希望按整点发车，好安排夜班交接。'
+const doctorSpeech = '我反对随到随走。我主张整点发车，夜班交接的人才能估算等多久。'
+const finding = '两位嘉宾对是否随到随走有分歧。'
 type CardFrame = { at: number; state: string; driverState: string; name: string; focus: string; speech: boolean; insight: boolean; summary: boolean; anchor: string }
 declare global {
   interface Window { cardFrames: CardFrame[] }

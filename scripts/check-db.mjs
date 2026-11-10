@@ -16,12 +16,12 @@ if (args.length && (args.length !== 2 || args[0] !== '--snapshot-out' || !args[1
 const snapshotFile = args[1];
 const topic = '周末客服是否应该延长人工服务时间？';
 const aWords = [
-  '我建议把周六人工客服延长到晚上八点，先试两周。',
-  '我主张周六仍在六点结束，先核算延时两小时的排班成本。',
+  '我建议连续两周把周六人工客服延长到晚上八点。',
+  '我反对连续两周把周六人工客服延长到晚上八点。我建议先核算延时两小时的排班成本。',
 ];
 const bWords = [
-  '我们在周日上午积压的工单最多，我建议把这段时间作为试点。',
-  '周日上午排班尚有空缺，我建议先从预约回拨开始。',
+  '我建议周日上午增加人工坐席。',
+  '我反对周日上午增加人工坐席。我建议先试预约回拨。',
 ];
 
 function createRoom(db, roomId) {
@@ -94,8 +94,8 @@ function seed(db, roomId, words) {
       setGuestState(db, roomId, guestId, 'finished', null);
     }
     const disagreement = roomId === 'room-a'
-      ? '周六人工服务应先试行延长到八点，还是维持六点结束并先核算排班成本，运营与财务意见不同。'
-      : '周日上午是直接增加人工坐席，还是先用预约回拨验证需求？';
+      ? '双方对是否连续两周把周六人工客服延长到晚上八点意见不同。'
+      : '双方对是否周日上午增加人工坐席意见不同。';
     publishDisagreement(db, roomId, 'a-i1', disagreement, ['a-s1', 'a-s2']);
   });
 }
@@ -110,8 +110,9 @@ function resolveOriginals(snapshot) {
 
 function checkConstraints(db) {
   transaction(db, () => {
-    publishSpeech(db, 'room-b', { id: 'b-only-s', speakerId: 'a-ops', text: '我可以先收集回拨预约。' });
-    publishDisagreement(db, 'room-b', 'b-only-i', '现有人手能否接单？', ['b-only-s', 'a-s2']);
+    publishSpeech(db, 'room-b', { id: 'b-only-s', speakerId: 'a-ops', text: '我支持周日上午增加人工坐席。' });
+    publishDisagreement(db, 'room-b', 'b-only-i', '两位对是否周日上午增加人工坐席有分歧。', ['b-only-s', 'a-s2']);
+    assert.ok(db.prepare('SELECT 1 FROM insights WHERE room_id = ? AND id = ?').get('room-b', 'b-only-i'));
   });
   const insert = db.prepare('INSERT INTO citations(room_id, insight_id, speech_id, position) VALUES(?, ?, ?, 3)');
   // A and B share a-i1 / a-s1 / a-s2. Only B has these two additional IDs.

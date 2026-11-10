@@ -32,7 +32,7 @@ const library = {
     { speaker: 2, text: '如果能提前订座，我愿意在登记时留下到场时间。' },
   ],
   premature: '有人支持现场入座，另一人已明确主张预约。',
-  supported: '两位嘉宾对周五改用预约还是继续现场入座持不同意见。',
+  supported: '双方对先到先坐还是提前预约持不同意见。',
   badSummary: '大家都赞成把闭馆时间推迟到午夜。', unsupportedClaim: '闭馆时间推迟到午夜',
 }
 

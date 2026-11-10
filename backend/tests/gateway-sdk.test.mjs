@@ -164,8 +164,8 @@ it('首轮不得把 c-1/c-2 草稿写进洞察；后续 SDK 只给已播来源�
     // Reproduce the observed upstream proposal when unsupported citations are allowed by the wire schema.
     const sources = schema.items.properties.sourceIds.items.enum;
     const insights = schema.maxItems === 0 ? [] :
-      [{ kind: 'disagreement', text: '两名嘉宾对分配方法有分歧。', sourceIds: sources?.slice(0, 2) ?? [input.transcript[0].speechId, 'c02'] }];
-    return generated({ candidates: [{ id: 'c02', speakerId: 'manager', intent: 'jump_in', replyTo: input.transcript[0].speechId, text: '四晚固定给同一支剧团。' }],
+      [{ kind: 'disagreement', text: '双方对是否轮流分配四个周三晚意见不同。', sourceIds: sources?.slice(0, 2) ?? [input.transcript[0].speechId, 'c02'] }];
+    return generated({ candidates: [{ id: 'c02', speakerId: 'manager', intent: 'jump_in', replyTo: input.transcript[0].speechId, text: '我反对轮流分配四个周三晚。我建议四晚固定给同一支剧团。' }],
       hostFollowUp: null, insights });
   }});
   await expect(runDiscussionRound(db, model, roomId)).resolves.toBeUndefined();
