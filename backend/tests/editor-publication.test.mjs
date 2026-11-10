@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { openDatabase } from '../../db/connection.mjs';
+import { closingEvidence, publishableSummary } from '../editorial.mjs';
 import { createEngine } from '../engine.mjs';
 import { runDiscussionRound } from '../round.mjs';
 import { cursor, emit, readSnapshot, replayEvents, transaction } from '../store.mjs';
@@ -53,6 +54,25 @@ async function closeRoom(f, roomId, response) {
 
 describe('已播立场与主持人收尾的发布边界', () => {
   const fixture = useEngineFixture();
+
+  it('图书馆 I17 已证实的分歧应出现在收尾，原样 Gemini 追问仍可作补充', () => {
+    const room = JSON.parse(readFileSync(new URL('../../docs/library-live-room.json', import.meta.url), 'utf8'));
+    const evidence = closingEvidence(room);
+    const [finding] = evidence.summaryLines;
+    expect(room.insights[0].insightId).toBe('I17');
+    expect(finding).toContain(room.insights[0].text);
+    expect(evidence.summaryLines).toContain(room.summary);
+    expect(publishableSummary(room.summary, evidence)).toBe(finding + room.summary);
+    const chosen = room.summary + finding;
+    expect(publishableSummary(chosen, evidence)).toBe(chosen);
+
+    const quotes = evidence.summaryLines.slice(1, 4);
+    expect(publishableSummary(quotes.join(''), evidence)).toBe(finding + quotes.slice(0, 2).join(''));
+    const longQuote = '林婉说：“' + '🙂'.repeat(590) + '”';
+    expect(longQuote.length).toBeLessThan(1200);
+    expect((finding + longQuote).length).toBeGreaterThan(1200);
+    expect(publishableSummary(longQuote, { ...evidence, summaryLines: [...evidence.summaryLines, longQuote] })).toBe(finding);
+  });
 
   it('I19@19 的提问不能代替第二方立场，仍播出同一步的有效专家回应', async () => {
     const f = fixture();
