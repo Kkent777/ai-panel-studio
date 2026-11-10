@@ -22,7 +22,7 @@ for (const { name, early, topic, action } of cases) {
     const next = [1, 2, 3, 4, 5, 6].map(() => Promise.withResolvers<void>())
     const agreement = '双方一致主张' + action
     const dispute = '双方对是否' + action + '存在分歧'
-    const reversal = '我收回刚才的意见。我反对' + action + '。'
+    const reversal = early ? '我收回刚才的意见。我反对' + action + '。' : '我坚决反对' + action + '。'
     const turns = ['我支持' + action + '。', '我赞成' + action + '。', '排班表今天就能整理好。',
       reversal, '台账里会同时留下此前和最新的陈述。', '下次会议可以再核对一次。']
     const model = {

@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { openDatabase, initializeSchema } from '../../db/connection.mjs';
 import { createEngine } from '../engine.mjs';
+import { geminiSchema } from '../schemas.mjs';
 import { applyEvent } from '../../frontend/src/discussion.ts';
 import { replayEvents, readSnapshot } from '../store.mjs';
 import { useEngineFixture } from './support.mjs';
@@ -11,9 +12,8 @@ it('正常建场后 roster.ready 和独立 SQLite 读连接保留急诊医生与
   const { db, filename, model, guests } = fixture();
   const engine = createEngine({ db, model });
   const { roomId } = engine.create({ topic: '深夜的社区接驳车应该整点发车吗？', expertCount: 2 });
-  const [host, expert, legacy] = guests;
-  const { occupation: _unused, ...titleOnly } = legacy;
-  model.proposals.roster = [host, { ...expert, occupation: '急诊医生', title: '夜班负责人' }, titleOnly];
+  const [host, expert, driver] = guests;
+  model.proposals.roster = [host, { ...expert, occupation: '急诊医生', title: '夜班负责人' }, driver];
   expect(engine.requestRoster(roomId).status).toBe(202);
   await engine.drain();
   const reader = openDatabase(filename, { readOnly: true });
@@ -22,9 +22,28 @@ it('正常建场后 roster.ready 和独立 SQLite 读连接保留急诊医生与
     const snapshot = readSnapshot(reader, roomId);
     for (const list of [roster, snapshot.guests]) {
       expect.soft(list.find(g => g.guestId === expert.id)).toMatchObject({ occupation: '急诊医生', title: '夜班负责人' });
-      expect(list.find(g => g.guestId === legacy.id)).toMatchObject({ title: legacy.title });
+      expect(list.find(g => g.guestId === host.id)).toMatchObject({ occupation: host.occupation, title: host.title });
     }
   } finally { reader.close(); await engine.shutdown(); }
+});
+
+it('新阵容的生成协议要求职业，缺少主持人职业的提案不能开播', async () => {
+  const { db, model, guests } = fixture();
+  const engine = createEngine({ db, model, log() {} });
+  const { roomId } = engine.create({ topic: '社区门诊是否延长周末接诊？', expertCount: 2 });
+  const [host, ...experts] = guests.slice(0, 3);
+  const { occupation, ...hostWithoutOccupation } = host;
+  model.proposals.roster = [hostWithoutOccupation, ...experts];
+  try {
+    expect.soft(geminiSchema('roster', {}).items.required).toContain('occupation');
+    engine.requestRoster(roomId);
+    await engine.drain();
+    expect(engine.snapshot(roomId)).toMatchObject({ state: 'failed', guests: [] });
+    model.proposals.roster = [host, ...experts];
+    engine.requestRoster(roomId);
+    await engine.drain();
+    expect(engine.snapshot(roomId)).toMatchObject({ state: 'awaiting_confirmation' });
+  } finally { await engine.shutdown(); }
 });
 
 it('只有 title 的旧表与历史 roster.ready 在初始化升级后仍能读回', () => {
