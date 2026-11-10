@@ -153,7 +153,14 @@ describe('已播立场与主持人收尾的发布边界', () => {
   it.each([
     ['请教一下大家对预约制的看法。', false],
     ['我不知道该不该预约。', false],
+    ['我没有意见。', false],
+    ['请两位介绍一下各自的看法。', false],
+    ['我只是想确认一下大家的看法。', false],
     ['我支持提前预约，是否有空位可以事先查清。', true],
+    ['我对票价没有意见，但我支持提前预约。', true],
+    ['我只是想确认一下大家的看法。我支持提前预约。', true],
+    ['我支持提前预约，请两位介绍一下各自的看法？', true],
+    ['我支持提前预约，还是反对提前预约？', false],
   ])('引用专家原话“%s”的发布结果为 %s', async (text, publish) => {
     const f = fixture();
     const roomId = f.room({ topic: '参观展览是否要提前预约？' });
@@ -161,7 +168,10 @@ describe('已播立场与主持人收尾的发布边界', () => {
     f.addSpeech(roomId, { id: 'second', speakerId: 'engineer', text });
     f.model.proposals.insights = [{ kind: 'consensus', text: '两人赞成提前预约。', sourceIds: ['first', 'second'] }];
     await runDiscussionRound(f.db, f.model, roomId);
-    expect(readPublic(f, roomId, 0).citations).toEqual(publish ? ['first', 'second'] : []);
+    const { citations, snapshot, frames } = readPublic(f, roomId, 0);
+    expect(citations).toEqual(publish ? ['first', 'second'] : []);
+    expect(snapshot.insights).toHaveLength(publish ? 1 : 0);
+    expect(frames.filter(frame => frame.event === 'insight.published').map(frame => frame.data.insight)).toEqual(snapshot.insights);
   });
 
   it('总结可选取具体嘉宾逐字陈述，模型混入的隐含共同决定不进入同一段', async () => {
