@@ -1,10 +1,10 @@
 # 核心开发 Prompt 记录
 
-项目为 AI 圆桌演播厅。01–07 按 Codex 对话「实习远程作业02」的用户消息顺序收录。每段“原文”保留发出时的措辞、符号和换行；01 只取输入正文，附件由客户端添加的本机位置省略。阶段标题、Skill、提交和简析均为交付时补记，测试数对应各阶段当时的版本。
+以下七条阶段指令和三条追加纠偏均取自对话「实习远程作业02」。原文保留当时的措辞、标点与换行；首条仅省略客户端附加的本机附件位置。每段后的工程说明、Skill 和验收依据为交付时补记，测试数量对应当时的版本。文中的文件路径从源码 ZIP 的解压根目录计算。
 
 ## 七条核心开发指令
 
-### 01 · SDD｜数据模型与 API 契约
+### 01 · SDD｜数据模型与接口契约
 
 **原文**
 
@@ -20,11 +20,17 @@
 
 <!-- PROMPT-01 END -->
 
-**使用的 Skill**　`planning-with-files` 记录分阶段验收，`superpowers:verification-before-completion` 用于交付前核验。
+**工程说明**
 
-我把需求写成一次能判对错的刷新操作。A、B 故意复用局部 ID，只有在复合外键和事件游标都包含房间时，A 的观众才能读到 A 的两条原话。 [提交 2db234f](https://github.com/Kkent777/remote-assignment/commit/2db234ff5ba1ddf5d29b9c612808dca623b4adff) · [同题两房、跨房外键反例与快照续读](../docs/stage-01.md)
+两个房间可以讨论同一议题，甚至复用相同的局部编号，因此我把“刷新后能否找回本场两位嘉宾的原话”设为验收条件，用含 room_id 的复合外键约束引用，在同一次读取中返回快照及其事件游标。
 
-### 02 · 内容制作｜五组种子与编辑校准
+实测先写入同房引用，再用异房发言替换其中一个来源；数据库拒绝后者，第二个只读连接仍能从原游标续读，这同时检验了持久化边界和前端恢复所依赖的接口契约。
+
+**实际使用的 Skill**　`planning-with-files` 记录分阶段验收，`superpowers:verification-before-completion` 用于交付前核验。
+
+**验收依据**　2db234f　`docs/stage-01.md` · `db/schema.sql` · `docs/openapi.yaml`
+
+### 02 · 内容制作｜五组决策题与编辑校准
 
 **原文**
 
@@ -42,11 +48,17 @@
 
 <!-- PROMPT-02 END -->
 
-**使用的 Skill**　`content-research-writer` 编选决策题，`chinese-prose-style` 校订中文，`skill-creator` 用于制作项目 Skill `roundtable-editor`，再用它试审短版、长版和一条有意误判的摘要。
+**工程说明**
 
-我把主张的方向和力度也列入验收。例如，短版的「主管反对立即冻结账户」经审稿改为待澄清的「周末遇到疑似盗号时，主管是否反对立即冻结账户？」；T12 只说要叫人，还无法得出冻结时限。 [提交 9595d6f](https://github.com/Kkent777/remote-assignment/commit/9595d6ff14c1f8a0a43957ec36da96ee110d873c) · [导入结果、校准轮次和逐字审稿](../docs/stage-02.md)
+我让五组选题分别给出决策人、资源限制和会使专家改变判断的条件，再用只差两条发言的长短实录校准 roundtable-editor，观察新增证据是否真的改变结论。
 
-### 03 · DDD｜前端组件与页面
+短版中主管只说“疑似盗号再叫人”，能确认的共识只有 AI 接首问；直到长版 T15 明确允许冻结等到周一，才能引用 T13 与 T15 发布时限分歧，检查脚本逐项比对标签、发言 ID 和引文。
+
+**实际使用的 Skill**　`content-research-writer` 编选决策题，`chinese-prose-style` 校订中文，`skill-creator` 用于制作项目 Skill `roundtable-editor`，再用它试审短版、长版和一条有意误判的摘要。
+
+**验收依据**　9595d6f　`docs/stage-02.md` · `content/reviews/weekend.json` · `scripts/check-editor.mjs`
+
+### 03 · DDD｜围绕阅读任务设计演播厅
 
 **原文**
 
@@ -63,11 +75,17 @@ DDD
 
 <!-- PROMPT-03 END -->
 
-**使用的 Skill**　`frontend-design` 确定实录、嘉宾与洞察的信息层级，`imagegen` 用于制作大厅录音室封面。
+**工程说明**
 
-我让评审从同一条分歧连续定位两人的原话。三种视口跑了 12 个 Playwright 用例，既查焦点落在哪条发言，也查观众回看期间页面是否擅自移动。 [提交 11e0e2f](https://github.com/Kkent777/remote-assignment/commit/11e0e2f7e2226ce1e2932d2db6d88926a7e1ff62) · [三个视口的实测尺寸、截图与焦点](../docs/stage-03.md)
+这一步先用固定样例把观众的阅读过程做完整：进入分歧卡，依次定位双方原话，再返回持续更新的直播；固定输入让我能精确控制新发言到达的时机，单独检验前端的阅读行为。
 
-### 04 · TDD / Red｜先保存会失败的行为测试
+在三个视口的 12 项 Playwright 用例中，除了核对跳转目标和焦点，还在观众回看时插入三条发言：旧话须保持可读，“回到直播”应显示 3，激活后计数清零。
+
+**实际使用的 Skill**　`frontend-design` 确定实录、嘉宾与洞察的信息层级，`imagegen` 用于制作大厅录音室封面。
+
+**验收依据**　11e0e2f　`docs/stage-03.md` · `frontend/tests/studio.spec.ts`
+
+### 04 · TDD / Red｜保存可复现的失败基线
 
 **原文**
 
@@ -84,11 +102,17 @@ TDD / Red\
 
 <!-- PROMPT-04 END -->
 
-**使用的 Skill**　`superpowers:test-driven-development` 用于建立红灯基线，`superpowers:using-git-worktrees` 用于隔离测试开发。
+**工程说明**
 
-我先固定两个观众、一次开播和同房两条引文的预期结果，再让失败落到业务断言。24 项中已有 11 项通过，另外 13 项明确交给下一阶段实现。 [提交 020cfa7](https://github.com/Kkent777/remote-assignment/commit/020cfa7ba9799083965e36d8e2704a76fc8763ba) · [24 项基线与失败分布](../docs/stage-04.md)
+我把高代价的错误转成具体反例：两个连接同时确认开播只能得到一个开场，两条来自同一嘉宾的发言不足以证明两人达成共识，洞察或引用写入失败时也不能留下孤立的公开事件。
 
-### 05 · TDD / Green & Refactor｜实现、复原与可读性
+模型替身只控制输入与故障时序，房间校验和 SQLite 事务仍走真实代码；24 项用例中已有 11 项通过，另外 13 项失败被保存在独立提交中，成为下一阶段需要逐项消除的差异。
+
+**实际使用的 Skill**　`superpowers:test-driven-development` 用于建立红灯基线，`superpowers:using-git-worktrees` 用于隔离测试开发。
+
+**验收依据**　020cfa7　`docs/stage-04.md` · `docs/stage-04-vitest.txt`
+
+### 05 · TDD / Green & Refactor｜实现调度并验证重构
 
 **原文**
 
@@ -106,11 +130,17 @@ TDD / Red\
 
 <!-- PROMPT-05 END -->
 
-**使用的 Skill**　`superpowers:test-driven-development` 指导逐项转绿，`code-simplifier` 复核发言裁决与写库边界。
+**工程说明**
 
-我要求一条上屏发言能追溯到候选、裁决和提交事件。实现把发言选择与落库分开，重构前后同一组 30 项均通过，阶段验收共通过 58 项后端测试。 [提交 23ae8a8](https://github.com/Kkent777/remote-assignment/commit/23ae8a854d9f95763483e211832e3dd4415a7271) · [候选溯源、重构与红转绿](../docs/stage-05.md)
+我从阶段 04 的同一提交复跑红灯，要求每条上屏发言都能追溯到候选、裁决和公开事件，先后解决并发开播重复执行、候选选择错误和写入中断留下部分状态的问题。
 
-### 06 · E2E｜并行房间、浏览器安全边界与实场审稿
+选择发言和提交事务分开后，以相同输入比较重构前后的输出：原有 24 项基线全部转绿，重构前后同组 30 项均通过；阶段最终的 58 项后端测试另覆盖请求预算、超时和房间恢复。
+
+**实际使用的 Skill**　`superpowers:test-driven-development` 指导逐项转绿，`code-simplifier` 复核发言裁决与写库边界。
+
+**验收依据**　23ae8a8　`docs/stage-05.md` · `docs/stage-05-results.md`
+
+### 06 · E2E｜两房隔离、浏览器安全与真实内容
 
 **原文**
 
@@ -128,11 +158,17 @@ E2E 与安全验收
 
 <!-- PROMPT-06 END -->
 
-**使用的 Skill**　`roundtable-editor` 逐条核对现场原话、洞察各版本与总结，`planning-with-files` 留存替身、真实模型与安全检查进度。
+**工程说明**
 
-我让两个浏览器真的同时开播，再只断开其中一场，以房间和游标验证隔离。真实 Gemini 场另做了 11 项编辑判断，其中 1 项保留、5 项改写、5 项待澄清。 [提交 2539a27](https://github.com/Kkent777/remote-assignment/commit/2539a2709e43f9d76c5420b4ae88dcc5b8fe7eda) · [实场审稿、两房隔离与安全证据](../docs/stage-06.md)
+我让两场讨论同时运行，再只中断其中之一，以浏览器收到的 SSE、独立 SQLite 读者及刷新后的快照核对影响范围；随机假 Key、跨房凭证和跨源请求用于检查服务端边界。
 
-### 07 · E2E 回归｜现场状态、内容质量与启动体验
+另跑真实 Gemini 六步讨论，归档七条原话和五版洞察，再用 roundtable-editor 逐字审稿；11 项判断中 1 项保留、5 项改写、5 项待澄清，说明接口和刷新测试通过之后，还需单独验收生成内容。
+
+**实际使用的 Skill**　`roundtable-editor` 逐条核对现场原话、洞察各版本与总结，`planning-with-files` 留存替身、真实模型与安全检查进度。
+
+**验收依据**　2539a27　`docs/stage-06.md` · `docs/stage-06/gemini-review.json` · `frontend/security/boundaries.spec.ts`
+
+### 07 · E2E 回归｜把可见性纳入验收
 
 **原文**
 
@@ -147,15 +183,19 @@ E2E 与安全验收
 
 <!-- PROMPT-07 END -->
 
-**使用的 Skill**　`roundtable-editor` 用于复核立场、提问和引用关系，`planning-with-files` 跟踪逐帧实验与净目录启动。
+**工程说明**
 
-我用阶段 06 的真实误判和逐帧画面决定修复内容。原先观众看见准备或发言状态的时间均为 0 毫秒；修复后各约 1.5 秒，同时保留开场提问不能算作一方立场的反例。 [提交 539be9c](https://github.com/Kkent777/remote-assignment/commit/539be9cf52abb40a8250a2e2467d468a24d56a4b) · [逐帧读数、历史误报及净目录复跑](../docs/stage-07.md)
+网络面板能收到准备、发言和结束三个状态，但旧版桌面画面中前两个均为 0 帧；我要求将 SSE 收包记录与 Chromium 每次绘制后的姓名、状态和公开关注点逐帧核对，定位到连续更新早于画面绘制。
 
-## 实习远程作业02的追加纠偏
+修复后仅嘉宾卡按顺序呈现状态，实录与洞察继续更新，重连时重新对齐快照；在同一桌面场景中，准备状态可见 92 帧、1,517 ms，发言状态 91 帧、1,500 ms，另用切房和恢复用例检查过期状态。
 
-以下三条接在 07 之后。
+**实际使用的 Skill**　`roundtable-editor` 用于复核立场、提问和引用关系，`planning-with-files` 跟踪逐帧实验与净目录启动。
 
-### 追加 1｜PR #3 的内容与布局验收
+**验收依据**　539be9c　`docs/stage-07.md` · `docs/stage-07/visibility.md`
+
+## 同一对话的追加纠偏
+
+### 追加 1｜纠正相反立场与整页滚动
 
 **原文**
 
@@ -170,11 +210,17 @@ E2E 与安全验收
 
 <!-- CORRECTION-1 END -->
 
-**使用的 Skill**　`roundtable-editor` 核对行动、条件和逐字引文；`context-compression` 整理已有验收记录。
+**工程说明**
 
-我要求用两位嘉宾的明确表态复现错误共识，并往列表与阵容填入足量条目复现整页滚动。PR #3 合并前同时补齐了 README 的接口和复跑说明。 [提交 3b37ca4](https://github.com/Kkent777/remote-assignment/commit/3b37ca4100e36134d6bf7c4ffd3f4f6ba8f9f54c) · [反向立场与三视口布局](../docs/stage-07.md)
+这次纠偏把语义与布局各自复现：同一行动的赞成和反对被写成共识，而房间列表或阵容足够长时，观众滚动一个区域会带动整页。
 
-### 追加 2｜嘉宾撤回后，旧共识何时失效
+内容侧用同向、反向和附带不同条件的发言做对照，布局侧在三个视口核对容器尺寸与页面位置，并用键盘操作最后一项；README 同步补充可复跑的启动、接口和验证入口。
+
+**实际使用的 Skill**　`roundtable-editor` 核对行动、条件和逐字引文；`context-compression` 整理已有验收记录。
+
+**验收依据**　3b37ca4　`docs/stage-07.md` · `docs/stage-07/layout-after.md`
+
+### 追加 2｜撤回发生后，原引用是否仍然有效
 
 **原文**
 
@@ -189,11 +235,17 @@ E2E 与安全验收
 
 <!-- CORRECTION-2 END -->
 
-**使用的 Skill**　`planning-with-files` 用于记录两种时序和验收进度。
+**工程说明**
 
-我把“先撤回、后提议共识”和“先发布、后撤回”分成两个时序。18 项时序测试在基线是 13 红、5 绿，修复后全绿。 [提交 3069f35](https://github.com/Kkent777/remote-assignment/commit/3069f351381397db73cca422c2e412a80c37be62) · [两种时序、公开修订与键盘溯源](../docs/stance-retractions.md)
+我把嘉宾改口拆成两个时间顺序：先发布共识再撤回时应保留历史并追加修订，先撤回再收到迟到提案时则应阻止旧立场首次发布。
 
-### 追加 3｜在既定提交上独立验收
+持续观看者、刷新观众和收尾流程都以当前有效的证据判断，同一段旧话和重新表态的发言也须按 ID 区分；18 项时序测试在原基线为 13 红、5 绿，修复后全绿。
+
+**实际使用的 Skill**　`planning-with-files` 用于记录两种时序和验收进度。
+
+**验收依据**　3069f35　`docs/stance-retractions.md` · `backend/tests/retracted-positions.test.mjs`
+
+### 追加 3｜独立复验主线交付
 
 **原文**
 
@@ -203,48 +255,12 @@ E2E 与安全验收
 
 <!-- CORRECTION-3 END -->
 
-**使用的 Skill**　`planning-with-files` 留存独立验收证据，`context-compression` 汇总当轮结论。
+**工程说明**
 
-这轮对同一提交独立跑了五个场景，其中两场仍会漏掉带句尾“了”的撤回。验收本身没有产品提交，后续修复对应 PR #5。 [提交 3069f35](https://github.com/Kkent777/remote-assignment/commit/3069f351381397db73cca422c2e412a80c37be62) · [后来补入仓库的撤回回归](../backend/tests/retracted-positions.test.mjs)
+我从远端重新检出固定提交，用新的图书馆议题重复五组改口场景，同时观察持续观看者、独立刷新页、HTTP/SSE 与 SQLite，排除本地旧状态或前端缓存造成的假通过。
 
-## 后续对话中的复验与交付
+当时三组通过、两组仍失败：句尾带“了”的撤回在两种时序下均可能留下过期共识；该轮给出部分通过的结论，把失败条件与已验证行为分别记录，没有把复核写成已修复。
 
-以下消息来自后续交付对话。项目继续使用 Gemini。
+**实际使用的 Skill**　`planning-with-files` 留存独立验收证据，`context-compression` 汇总当轮结论。
 
-### 保留 Gemini 并复核题面
-
-**原文**
-
-<!-- FOLLOWUP-1 BEGIN -->
-
-不用了，继续保持Gemini吧，来看看现在是不是完全符合要求了
-
-<!-- FOLLOWUP-1 END -->
-
-这条要求确定了复验所用的模型。复核以 `main@3069f35` 和四专家讨论为起点，暴露出大厅列表更新、主持人介入及分歧提取的问题。 [四专家实测记录](../docs/library-live-check.md)
-
-### 按复核结果修复
-
-**原文**
-
-<!-- FOLLOWUP-2 BEGIN -->
-
-来吧你悄悄做
-
-<!-- FOLLOWUP-2 END -->
-
-这条短消息承接前一轮复核。Codex 用 `planning-with-files` 跟踪修复与复验；真实图书馆场中，事件 17 出现分歧卡，事件 20 与 26 记录了主持人追问和专家回应。 [PR #5](https://github.com/Kkent777/remote-assignment/pull/5) · [实场公开记录](../docs/library-live-room.json)
-
-### 本次交付指令
-
-**原文**
-
-<!-- DELIVERY BEGIN -->
-
-1. **按真实记录编制两份应聘材料。** 从「实习远程作业02」实际用户消息恢复 01–07 原文，当前这条按实际收到的文字收录。每条写明阶段（含题面的 SDD、DDD、TDD 和 E2E）、实际使用的 Skill、对应提交或测试，并附 1–2 句意图、挑战或修正。追加纠偏另列。另写 1–1.5 页工作流说明，排版后检查页数；明确本次采用 Codex 开发、Gemini 驱动产品，如实说明与题面点名 Claude Code + DeepSeek V4 Pro 的差异。选 2–3 个真实工程问题讲清症状、定位、取舍和验证。至少给出一个 `roundtable-editor` 改写或降级命题的逐字对照。把两份材料放进提交目录并让 README 可导航。
-2. **验收招聘方拿到的同一份 ZIP。** 完成修复和文档后，按分阶段提交保留 Git 历史，PR 检查通过后，以最终主线提交 SHA 运行 `git archive`。把 ZIP 解压到任意新命名、不依赖旧工作树的目录；仅按 README 安装和启动。无 Key 走通样例，查询五组议题各含一名主持人与四名专家；运行数据库、OpenAPI、编辑证据检查、后端 Vitest 与类型检查、前端构建和各组 Playwright，记录实际结果。核对文档链接、项目 Skill、两个锁文件和两份应聘材料都在包里。对解压清单与内容复用假密钥泄漏检查，确认排除真实凭据、本机配置、临时数据库和依赖目录。发现问题就修正、重新生成 ZIP，并复验最后交付的版本。
-3. **备齐提交清单和邮件草稿。** 写明源码 ZIP、Prompt 记录、工作流说明、私有仓库链接、准确提交 SHA、ZIP 的 SHA-256 和复跑入口。按题面核对收件邮箱、主题“【远程作业提交】姓名”、附件和仓库邀请。姓名、邀请对象、准确收题时间如无可核实来源，标为待填写；截止时间按实际收题后 72 小时计算。分别记录材料就绪、邀请和发送状态，对外操作依本次实际授权执行这些我们也做吧
-
-<!-- DELIVERY END -->
-
-本条的交付目标是核实七条历史消息、排版工作流说明，并在投递前独立验收最终主线的 ZIP。材料整理继续使用 `planning-with-files`，工作流版面由 PDF 技能渲染复核。 [仓库说明](../README.md)
+**验收依据**　3069f35（只读验收基线）　`backend/tests/retracted-positions.test.mjs`（后续纳入的回归用例）
