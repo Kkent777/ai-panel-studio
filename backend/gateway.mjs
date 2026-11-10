@@ -42,7 +42,7 @@ function waitForRetry(ms, signal) {
 }
 
 function retryDelay(error, retry, base, cap) {
-  if (error?.status !== 429) return null;
+  if (error?.status !== 429 && error?.status !== 503) return null;
   const value = error.headers?.get?.('Retry-After')?.trim();
   if (value) {
     const delay = /^\d+$/.test(value) ? Number(value) * 1000 : Date.parse(value) - Date.now();
@@ -82,10 +82,18 @@ async function requestProposal(model, phase, input, timeout, signal) {
   }
 }
 
+function configuredTimeout() {
+  const milliseconds = Number(process.env.GEMINI_REQUEST_TIMEOUT_MS ?? 30_000);
+  if (!Number.isInteger(milliseconds) || milliseconds < 1 || milliseconds > 120_000) {
+    throw new Error('GEMINI_REQUEST_TIMEOUT_MS 须为 1 至 120000 的整数。');
+  }
+  return milliseconds;
+}
+
 /** @param {{db: any, model: any, maxAttempts?: number, requestTimeoutMs?: number, roomAttemptLimit?: number,
  * backoffMs?: number, maxBackoffMs?: number, signal?: AbortSignal, log?: Function}} options */
 export async function callModel(options, phase, input) {
-  const { db, model, signal, maxAttempts = 3, requestTimeoutMs = 30_000, backoffMs = 1000,
+  const { db, model, signal, maxAttempts = 3, requestTimeoutMs = configuredTimeout(), backoffMs = 1000,
     maxBackoffMs = 8000, roomAttemptLimit, log = row => console.info(JSON.stringify(row)) } = options;
   const { roomId } = input;
   if (model.available === false) throw failure('MODEL_UNAVAILABLE');

@@ -21,7 +21,7 @@ export function createGeminiModel({
         config: {
           systemInstruction: phasePrompts[phase],
           responseMimeType: 'application/json',
-          responseJsonSchema: geminiSchema(phase),
+          responseJsonSchema: geminiSchema(phase, input),
           abortSignal: signal,
           maxOutputTokens: 4096,
           httpOptions: {

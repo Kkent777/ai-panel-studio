@@ -23,11 +23,27 @@ it('Gemini SDK 发结构化请求，按服务端模板和本房输入生成四�
     await expect(callModel({ db, model }, phase, { roomId: 'A', topic: '新议题' })).resolves.toEqual(proposals[index]);
   }
   expect(new Set(wire.map(r => r.body.systemInstruction.parts[0].text)).size).toBe(4);
+  const opening = wire[1].body;
+  expect(opening.systemInstruction.parts[0].text).toMatch(/一句.*问句/);
+  expect(opening.generationConfig.responseJsonSchema.properties.text.description).toMatch(/一句.*问句/);
+  const discussion = wire[2].body.generationConfig.responseJsonSchema.properties;
+  expect(discussion.candidates.items.properties.text.description).toContain('一至两句');
+  expect(discussion.hostFollowUp.anyOf[0].properties.text.description).toContain('一至两句');
   for (const { url, body } of wire) {
     expect(url).toContain('models/test-text-model:generateContent');
     expect(body.generationConfig).toMatchObject({ responseMimeType: 'application/json', responseJsonSchema: expect.any(Object) });
     expect(JSON.parse(body.contents[0].parts[0].text)).toEqual({ roomId: 'A', topic: '新议题' });
   }
+});
+
+it('三句开场整条拒绝，只记一次请求', async () => {
+  const { db, room } = get();
+  const roomId = room();
+  const model = createGeminiModel({ apiKey: 'test-only', fetchImpl: async () => generated({
+    id: 'opening', speakerId: 'host', text: '欢迎大家。本月只有四个时段。哪些申请应优先？',
+  }) });
+  await expect(callModel({ db, model }, 'opening', { roomId })).rejects.toMatchObject({ code: 'MODEL_OUTPUT' });
+  expect(db.prepare('SELECT outcome FROM model_attempts WHERE room_id=?').all(roomId)).toEqual([{ outcome: 'failed' }]);
 });
 
 it('SDK 的 429 保留 HTTP Retry-After，且 SDK 内部不私自重试', async () => {
@@ -63,4 +79,38 @@ it('缺少本机凭证时不发请求，也不消耗房间的网络尝试额度'
   await expect(callModel({ db, model }, 'roster', { roomId: 'A' })).rejects.toMatchObject({ code: 'MODEL_UNAVAILABLE' });
   const { attempts } = db.prepare('SELECT COUNT(*) AS attempts FROM model_attempts WHERE room_id=?').get('A');
   expect({ sent, attempts }).toEqual({ sent: 0, attempts: 0 });
+});
+
+it('首轮不得把 c-1/c-2 草稿写进洞察；后续 SDK 只给已播来源及已发布的修订目标', async () => {
+  const { db, room, addSpeech } = get();
+  const roomId = room();
+  addSpeech(roomId, { id: 'S0', speakerId: 'host', text: '四个周三晚要怎样分配？' });
+  const { runDiscussionRound } = await import('../round.mjs');
+  const sent = [];
+  const model = createGeminiModel({ apiKey: 'test-only', fetchImpl: async (_, init) => {
+    const request = JSON.parse(init.body);
+    const schema = request.generationConfig.responseJsonSchema.properties.insights;
+    sent.push(schema);
+    // Reproduce the observed upstream proposal when unsupported citations are allowed by the wire schema.
+    const insights = schema.maxItems === 0 ? [] :
+      [{ kind: 'disagreement', text: '两位专家对分配方法有分歧。', sourceIds: ['S0', 'c-1', 'c-2'] }];
+    return generated({ candidates: [{ id: 'c-1', speakerId: 'manager', intent: 'jump_in', replyTo: 'S0', text: '四晚固定给同一支剧团。' }],
+      hostFollowUp: null, insights });
+  }});
+  await expect(runDiscussionRound(db, model, roomId)).resolves.toBeUndefined();
+  const published = db.prepare('SELECT id AS speechId,guest_id AS guestId FROM published_speeches WHERE room_id=? ORDER BY seq').all(roomId);
+  expect(published).toHaveLength(2);
+  await model.discuss({ roomId, transcript: published, insights: [] });
+  expect(sent[0].maxItems).toBe(0);
+  expect(sent[1]).not.toHaveProperty('maxItems');
+  const sources = sent[1].items.properties.sourceIds;
+  expect(sources).not.toHaveProperty('maxItems');
+  expect(sources.items).toEqual({ type: 'string' });
+  for (const row of published) expect(sources.description).toContain(row.speechId);
+  expect(sent[1].items.properties).not.toHaveProperty('revisesId');
+  await model.discuss({ roomId, transcript: published, insights: [{ insightId: 'I1', citations: [{ speechId: 'older' }] }] });
+  const fields = sent[2].items.properties;
+  expect(fields.sourceIds.description).toContain('older');
+  expect(fields.revisesId.description).toContain('I1');
+  expect(fields.revisesId.anyOf).toEqual([{ type: 'string' }, { type: 'null' }]);
 });

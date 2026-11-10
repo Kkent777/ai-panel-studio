@@ -105,3 +105,38 @@ it.each([
   await expect(callModel({ db, model }, 'summary', { roomId: 'B' })).resolves.toBe(model.proposals.summary);
   expect(attempts).toBe(1);
 });
+
+it('阵容遇到一次临时 503，按已有房间预算退避后公开完整名单', async () => {
+  vi.useFakeTimers();
+  const { db, model, guests, room } = get();
+  const roomId = room({ status: 'draft' });
+  const { createEngine } = await import('../engine.mjs');
+  model.proposals.roster = () => {
+    if (model.calls.roster.length === 1) throw Object.assign(new Error('UNAVAILABLE'), { status: 503 });
+    return guests;
+  };
+  const engine = createEngine({ db, model });
+  expect(engine.requestRoster(roomId).status).toBe(202);
+  await vi.advanceTimersByTimeAsync(999);
+  expect(model.calls.roster).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(1);
+  await engine.drain();
+  expect(engine.snapshot(roomId)).toMatchObject({ state: 'awaiting_confirmation', guests: expect.any(Array) });
+  expect(db.prepare('SELECT retry, outcome FROM model_attempts WHERE room_id=? ORDER BY attempt_no').all(roomId))
+    .toEqual([{ retry: 0, outcome: 'waiting' }, { retry: 1, outcome: 'success' }]);
+});
+
+it('本地后端可给慢速模型设置更长时限，31 秒成功的调用只消耗一次预算', async () => {
+  vi.useFakeTimers();
+  vi.stubEnv('GEMINI_REQUEST_TIMEOUT_MS', '90000');
+  const { db, model, room } = get();
+  const roomId = room();
+  try {
+    model.summarize = () => new Promise(resolve => setTimeout(() => resolve('夜间排练室先试用四周。'), 31_000));
+    const finished = Promise.allSettled([callModel({ db, model }, 'summary', { roomId })]);
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect((await finished)[0]).toEqual({ status: 'fulfilled', value: '夜间排练室先试用四周。' });
+    expect(db.prepare('SELECT retry,outcome FROM model_attempts WHERE room_id=?').all(roomId))
+      .toEqual([{ retry: 0, outcome: 'success' }]);
+  } finally { vi.unstubAllEnvs(); }
+});
