@@ -1,0 +1,229 @@
+{
+  "model": "gemini-3.1-flash-lite",
+  "counts": {
+    "roster": {
+      "normal": 1,
+      "retries": 0
+    },
+    "opening": {
+      "normal": 1,
+      "retries": 0
+    },
+    "discussion": {
+      "normal": 7,
+      "retries": 1
+    },
+    "summary": {
+      "normal": 1,
+      "retries": 1
+    }
+  },
+  "attempts": [
+    {
+      "phase": "roster",
+      "retry": 0,
+      "outcome": "success"
+    },
+    {
+      "phase": "opening",
+      "retry": 0,
+      "outcome": "success"
+    },
+    {
+      "phase": "discussion",
+      "retry": 0,
+      "outcome": "success"
+    },
+    {
+      "phase": "discussion",
+      "retry": 0,
+      "outcome": "success"
+    },
+    {
+      "phase": "discussion",
+      "retry": 0,
+      "outcome": "success"
+    },
+    {
+      "phase": "discussion",
+      "retry": 0,
+      "outcome": "failed"
+    },
+    {
+      "phase": "discussion",
+      "retry": 0,
+      "outcome": "waiting"
+    },
+    {
+      "phase": "discussion",
+      "retry": 1,
+      "outcome": "success"
+    },
+    {
+      "phase": "discussion",
+      "retry": 0,
+      "outcome": "success"
+    },
+    {
+      "phase": "discussion",
+      "retry": 0,
+      "outcome": "success"
+    },
+    {
+      "phase": "summary",
+      "retry": 0,
+      "outcome": "waiting"
+    },
+    {
+      "phase": "summary",
+      "retry": 1,
+      "outcome": "success"
+    }
+  ],
+  "completedSteps": 6,
+  "cursor": 36,
+  "eventCounts": {
+    "guest.state": 21,
+    "insight.published": 1,
+    "room.ended": 1,
+    "room.failed": 1,
+    "room.started": 1,
+    "room.state": 3,
+    "roster.ready": 1,
+    "speech.published": 7
+  },
+  "summaryReadAfterRefresh": true,
+  "roomId": "2a3fbcce-94bc-4e5e-adde-de6372a1cd70",
+  "topic": "社区图书馆周六只有两名值班员，应提前一小时开门，还是维持原开门时间并在午间增开借阅台？",
+  "expertCount": 4,
+  "stepLimit": 6,
+  "state": "ended",
+  "guests": [
+    {
+      "guestId": "h01",
+      "name": "陈宇",
+      "role": "host",
+      "title": "圆桌主持人",
+      "occupation": "社区文化中心干事"
+    },
+    {
+      "guestId": "e01",
+      "name": "林婉",
+      "role": "expert",
+      "title": "公共空间运营专家",
+      "occupation": "城市规划师"
+    },
+    {
+      "guestId": "e02",
+      "name": "张伟",
+      "role": "expert",
+      "title": "资深图书管理员",
+      "occupation": "公共图书馆馆长"
+    },
+    {
+      "guestId": "e03",
+      "name": "李强",
+      "role": "expert",
+      "title": "社区服务负责人",
+      "occupation": "社区志愿者组织代表"
+    },
+    {
+      "guestId": "e04",
+      "name": "王萍",
+      "role": "expert",
+      "title": "社区公共生活研究员",
+      "occupation": "社会学学者"
+    }
+  ],
+  "speeches": [
+    {
+      "speechId": "3199f17c-956b-471e-83a4-20e21869f3f9",
+      "guestId": "h01",
+      "text": "面对仅有两名值班员的有限人力，我们应当采取提前一小时开门，还是维持原时段并在午间增开借阅台来优化服务？",
+      "seq": 7
+    },
+    {
+      "speechId": "57b0edd8-8d5d-4cda-9ded-8db955b30ed8",
+      "guestId": "e01",
+      "text": "我选择提前一小时开门。因为早起阅读的群体在周末更需要安静的沉浸时光，这一时段的利用率远高于中午。",
+      "seq": 11
+    },
+    {
+      "speechId": "6deec3c7-2edc-4943-a712-5c28c042cd54",
+      "guestId": "e02",
+      "text": "我选择维持原开门时间并在午间增开借阅台。因为午间往往是上班族和家庭出行的黄金时间，服务不能因午休而中断。",
+      "seq": 15
+    },
+    {
+      "speechId": "9c628412-1b01-42c1-bd39-18fe2ef1496b",
+      "guestId": "h01",
+      "text": "既然各位对于排班弹性和服务时段有不同考量，请问在仅有两人的约束下，如何确保排班调整不违反劳动保障原则？",
+      "seq": 20
+    },
+    {
+      "speechId": "9c7f18dc-3437-4cce-8b4d-285ee227845a",
+      "guestId": "e03",
+      "text": "因为在两人配置下，任何延长服务时段的操作都会大幅增加单人的工作压力，建议引入自动设备。",
+      "seq": 26
+    },
+    {
+      "speechId": "56c2c293-2601-4e6a-b021-9d6a0b259d29",
+      "guestId": "e01",
+      "text": "依赖设备无法完全替代人工服务，早起开门带来的社会效益在长期运营中更显著。",
+      "seq": 30
+    },
+    {
+      "speechId": "c07bf9b2-8cee-4d05-bfa4-9c2662b52f3f",
+      "guestId": "e04",
+      "text": "我选择维持原开门时间并在午间增开借阅台。因为午间是社区邻里交流的重要窗口，牺牲这段社交时间会削弱图书馆的社区粘性。",
+      "seq": 34
+    }
+  ],
+  "insights": [
+    {
+      "insightId": "I17",
+      "kind": "disagreement",
+      "text": "林婉说“我选择提前一小时开门”，张伟说“我选择维持原开门时间并在午间增开借阅台”。",
+      "seq": 17,
+      "citations": [
+        {
+          "speechId": "57b0edd8-8d5d-4cda-9ded-8db955b30ed8"
+        },
+        {
+          "speechId": "6deec3c7-2edc-4943-a712-5c28c042cd54"
+        }
+      ]
+    }
+  ],
+  "insightHistory": [
+    {
+      "insightId": "I17",
+      "kind": "disagreement",
+      "text": "林婉说“我选择提前一小时开门”，张伟说“我选择维持原开门时间并在午间增开借阅台”。",
+      "citations": [
+        {
+          "speechId": "57b0edd8-8d5d-4cda-9ded-8db955b30ed8"
+        },
+        {
+          "speechId": "6deec3c7-2edc-4943-a712-5c28c042cd54"
+        }
+      ],
+      "seq": 17
+    }
+  ],
+  "liveDisagreementsSeen": [
+    "I17"
+  ],
+  "verifiedCitations": [
+    {
+      "insightId": "I17",
+      "speechId": "57b0edd8-8d5d-4cda-9ded-8db955b30ed8"
+    },
+    {
+      "insightId": "I17",
+      "speechId": "6deec3c7-2edc-4943-a712-5c28c042cd54"
+    }
+  ],
+  "summary": "陈宇问：“既然各位对于排班弹性和服务时段有不同考量，请问在仅有两人的约束下，如何确保排班调整不违反劳动保障原则？”",
+  "failure": null
+}
