@@ -43,7 +43,7 @@ function twoRoomModel() {
           ['host', 'host', '许遥', '主持人', '追问席位分配。', '#445588'],
           ['manager', 'expert', '林岚', '客服主管', '保留人工席。', '#20675A'],
           ['operator', 'expert', '程砚', '值班组长', '只接紧急回拨。', '#9A533F'],
-        ].map(([id, role, name, title, stance, color]) => ({ id, role, name, title, stance, color }))
+        ].map(([id, role, name, title, stance, color]) => ({ id, role, name, occupation: title, title, stance, color }))
       },
       async open({ roomId }) {
         calls.get(roomId)!.opening++

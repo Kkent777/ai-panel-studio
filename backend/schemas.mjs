@@ -1,8 +1,9 @@
 import { z } from 'zod';
+import { maxPublicTextLength } from './public-text.mjs';
 
 const id = z.string().trim().min(1).max(100);
-const plainText = z.string().trim().min(1).max(1200).refine(value => !/^[{\[`]|[\u0000-\u0008]/u.test(value));
-const utterance = plainText.refine(value =>
+const plainText = z.string().trim().min(1).max(maxPublicTextLength).refine(value => !/^[{\[`]|[\u0000-\u0008]/u.test(value));
+export const utterance = plainText.refine(value =>
   value.split(/[。！？!?]+|\.(?=\s|$)/u).filter(part => part.trim()).length <= 2
 );
 const speech = z.strictObject({ id, speakerId: id, text: utterance.describe('主持人用一至两句中文，针对已播内容提出具体追问。') });
@@ -16,8 +17,10 @@ const insight = z.strictObject({
   revisesId: id.nullable().optional(),
 });
 const member = z.strictObject({
-  id, role: z.enum(['host', 'expert']), name: plainText, title: plainText, stance: plainText,
-  color: z.string().regex(/^#[0-9a-f]{6}$/iu), occupation: plainText.optional(), changeCondition: plainText.optional(),
+  id, role: z.enum(['host', 'expert']), name: plainText,
+  occupation: plainText.describe('嘉宾从事的职业，主持人也须填写。'),
+  title: plainText.describe('嘉宾的头衔或具体职责。'), stance: plainText,
+  color: z.string().regex(/^#[0-9a-f]{6}$/iu), changeCondition: plainText.optional(),
 });
 
 export const proposalSchemas = {
@@ -26,6 +29,10 @@ export const proposalSchemas = {
   discussion: z.strictObject({ candidates: z.array(candidate).max(7), hostFollowUp: speech.nullable(), insights: z.array(insight).max(6) }),
   summary: plainText,
 };
+
+// Only the provider wire shape carries this field. Its values are actual lines
+// a speaker may choose to say; public candidates contain their final text.
+export const choiceStatements = options => options.map(option => '我选择' + option + '。');
 
 // Local validation remains stricter than the JSON Schema subset accepted by Gemini.
 export function geminiSchema(phase, input) {
@@ -46,9 +53,19 @@ export function geminiSchema(phase, input) {
   const wire = supported(schema);
   if (phase === 'discussion') {
     constrainSpeakers(wire.properties, input.guests ?? []);
-    constrainInsightSources(wire, input);
+    constrainSources(wire, input);
+    constrainChoiceLine(wire.properties.candidates.items, input.decisionOptions ?? []);
   }
   return wire;
+}
+
+function constrainChoiceLine(candidate, options) {
+  if (options.length !== 2) return;
+  candidate.properties.choiceLine = {
+    anyOf: [{ type: 'string', enum: choiceStatements(options) }, { type: 'null' }],
+    description: '本人首次明确且无条件选边时，自愿选择一句将逐字播出的开头；也可为 null。选择后 text 用“因为”写一句本人理由。',
+  };
+  candidate.required.push('choiceLine');
 }
 
 function constrainSpeakers(fields, guests) {
@@ -64,10 +81,17 @@ function constrainSpeakers(fields, guests) {
 }
 
 // A model can suggest which earlier words support a claim; it cannot mint published speech IDs.
-function constrainInsightSources(wire, { transcript = [], insights = [] }) {
+function constrainSources(wire, { transcript = [], insights = [] }) {
+  // A candidate replies to an on-air turn. Older citations attached to an
+  // insight can support a revision but are outside the speaker's turn window.
+  const turnIds = transcript.map(speech => speech.speechId);
+  const noReply = { type: 'null' };
+  wire.properties.candidates.items.properties.replyTo = turnIds.length
+    ? { anyOf: [{ type: 'string', enum: turnIds }, noReply] }
+    : noReply;
   const list = wire.properties.insights;
   const fields = list.items.properties;
-  const visibleIds = new Set(transcript.map(speech => speech.speechId));
+  const visibleIds = new Set(turnIds);
   for (const insight of insights) {
     for (const source of insight.citations) visibleIds.add(source.speechId);
   }

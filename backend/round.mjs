@@ -20,29 +20,78 @@ function classifyCandidate(candidate, guests, transcript, topic) {
   return 'not_selected';
 }
 
-// Prefer a response to a visible turn, then the person who has waited longest.
-// Candidate order from the model never breaks a tie.
-function selectSpeaker(candidates, transcript) {
-  const lastTurn = new Map(transcript.map((speech, index) => [speech.guestId, index]));
+// Break equally relevant offers by time off the floor, then by stable guest ID.
+function selectSpeaker(candidates, transcript, guests) {
   const eligible = candidates.filter(c => c.decision === 'not_selected');
-  eligible.sort((a, b) => Number(Boolean(b.replyTo)) - Number(Boolean(a.replyTo))
+  const host = guests.find(g => g.role === 'host');
+  const latest = transcript.at(-1);
+  const expertTurns = transcript.filter(s => s.guestId !== host?.guestId);
+  const lastTurn = new Map(expertTurns.map((s, index) => [s.guestId, index]));
+  const expertCount = guests.filter(g => g.role === 'expert').length;
+  const otherSpeakers = eligible.filter(c => c.speakerId !== latest?.guestId);
+  const pool = otherSpeakers.length ? otherSpeakers : eligible;
+  function priority(c) {
+    const direct = Boolean(latest && latest.speechId === c.replyTo);
+    if (direct && (latest.guestId === host?.guestId || /[？?]$/u.test(latest.text))) {
+      const name = guests.find(g => g.guestId === c.speakerId)?.name;
+      return name && latest.text.includes(name) ? 6 : 5;
+    }
+    // A persistent responder should still get a turn in a room with a lively rebuttal chain.
+    const wait = expertTurns.length - 1 - (lastTurn.get(c.speakerId) ?? -1);
+    if (wait > expertCount) return 4;
+    if (direct) return c.intent === 'rebut' ? 3 : 2;
+    return c.replyTo ? 1 : 0;
+  }
+  return pool.sort((a, b) => priority(b) - priority(a)
     || (lastTurn.get(a.speakerId) ?? -1) - (lastTurn.get(b.speakerId) ?? -1)
-    || a.speakerId.localeCompare(b.speakerId));
-  return eligible[0];
+    || a.speakerId.localeCompare(b.speakerId))[0];
 }
 
-// Pure decision. No database writes or event delivery occur while comparing offers.
-function adjudicateCandidates(proposals, guests, transcript, topic) {
+const questionWords = new Intl.Segmenter('zh', { granularity: 'word' });
+const generalWords = new Set(['两位', '专家', '嘉宾', '我们', '你们', '大家', '这个', '那个', '问题', '什么', '如何', '是否', '可以', '应该', '具体', '观点']);
+
+function refersToExchange(question, exchange) {
+  for (const { segment, isWordLike } of questionWords.segment(question)) {
+    if (isWordLike && segment.length >= 2 && !generalWords.has(segment)
+      && exchange.some(s => s.text.includes(segment))) return true;
+  }
+  return false;
+}
+
+function needsModerator(question, selected, transcript, insights, lastOffer) {
+  const hostId = question.speakerId;
+  const lastHostTurn = transcript.findLastIndex(s => s.guestId === hostId);
+  const exchange = transcript.slice(lastHostTurn + 1);
+  const latest = exchange.at(-1);
+  if (!latest || !/[？?]$/u.test(question.text) || !refersToExchange(question.text, exchange)) return false;
+  if (transcript.some(s => s.guestId === hostId && s.text === question.text)) return false;
+  if (/[？?]$/u.test(latest.text)) return selected.replyTo !== latest.speechId;
+
+  if (new Set(exchange.map(s => s.guestId)).size < 2) return false;
+  const challenged = lastOffer?.intent === 'rebut' && exchange.some(
+    s => s.speechId === lastOffer.reply_to && s.guestId !== latest.guestId);
+  const newDisagreement = insights.some(i => !i.withdrawnBy && i.kind === 'disagreement'
+    && i.citations.some(c => exchange.some(s => s.speechId === c.speechId))
+    && i.seq > (transcript[lastHostTurn]?.seq ?? 0));
+  return challenged || newDisagreement;
+}
+
+// No writes occur while comparing offers. A moderator can bridge a public exchange
+// while an expert is still willing to speak; the following turn can answer that question.
+function adjudicateCandidates(proposals, snapshot, transcript, lastOffer, hasNextRound) {
+  const { guests, topic } = snapshot;
   const candidates = proposals.candidates.map(c => ({
     ...c, decision: classifyCandidate(c, guests, transcript, topic),
   }));
-  let selected = selectSpeaker(candidates, transcript);
+  let selected = selectSpeaker(candidates, transcript, guests);
   if (proposals.hostFollowUp) {
     const host = guests.find(g => g.role === 'host');
     const valid = host?.guestId === proposals.hostFollowUp.speakerId;
     const followUp = { ...proposals.hostFollowUp, intent: 'follow_up', decision: valid ? 'not_selected' : 'invalid' };
     candidates.push(followUp);
-    if (!selected && valid) selected = followUp;
+    if (valid && (!selected || (hasNextRound && needsModerator(followUp, selected, transcript, snapshot.insights, lastOffer)))) {
+      selected = followUp;
+    }
   }
   if (!selected && !proposals.insights.length) throw new Error('缺少本房可播回应或主持人追问。');
   return { candidates, selected };
@@ -105,7 +154,9 @@ export async function runDiscussionRound(db, model, roomId, options = {}) {
   }
   if (proposals.insights.some(i => i.sourceIds.some(id => !visibleIds.has(id)))) throw invalidInsightSource();
 
-  const { candidates, selected } = adjudicateCandidates(proposals, snapshot.guests, transcript, snapshot.topic);
+  const lastOffer = db.prepare('SELECT intent, reply_to FROM model_candidates WHERE room_id = ? AND speech_id = ?')
+    .get(roomId, transcript.at(-1)?.speechId ?? null);
+  const { candidates, selected } = adjudicateCandidates(proposals, snapshot, transcript, lastOffer, step + 1 < snapshot.stepLimit);
 
   return transaction(db, () => {
     if (cursor(db, roomId) !== snapshot.cursor) return;

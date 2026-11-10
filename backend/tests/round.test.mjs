@@ -99,6 +99,92 @@ describe('服务端推进一个讨论步', () => {
     ]);
   });
 
+  it.each([['T1', 'engineer'], ['Q1', 'merchant']])(
+    '专家反驳所指的是 %s 时由 %s 发言，改变引用即可改变顺序', async (replyTo, winner) => {
+      const f = getFixture();
+      const roomId = f.room({ status: 'live' });
+      f.addSpeech(roomId, opening);
+      f.addSpeech(roomId, { id: 'earlier', speakerId: 'engineer', text: '周末组长可以接手。' });
+      f.addSpeech(roomId, claim);
+      f.model.proposals.candidates = [
+        { id: 'new-info', speakerId: 'merchant', intent: 'supplement', replyTo: 'T1', text: '商户周末也要收款。' },
+        { id: 'respond', speakerId: 'engineer', intent: 'rebut', replyTo, text: rebuttal },
+      ];
+      await runDiscussionRound(f.db, f.model, roomId);
+      expect(speeches(f.filename, roomId).at(-1).speakerId).toBe(winner);
+    }
+  );
+
+  it.each(['rebut', 'supplement'])('现场出现 %s 后决定是否追问，追问后优先听直接回答', async intent => {
+    const f = getFixture();
+    const roomId = weekendDebate(f);
+    const offer = (id, speakerId, intent, replyTo, text) => ({ id, speakerId, intent, replyTo, text });
+    f.model.proposals.candidates = [offer('second', 'engineer', intent, 'T1',
+      intent === 'rebut' ? rebuttal : '我能协助周一值班的组长核对登记。')];
+    await runDiscussionRound(f.db, f.model, roomId);
+    const latest = speeches(f.filename, roomId).at(-1).id;
+    const question = '两位提出不同的冻结时限，商户周末损失由谁承担？';
+    f.model.proposals.hostFollowUp = { id: 'bridge', speakerId: 'host', text: question };
+    f.model.proposals.candidates = [offer('more', 'manager', 'supplement', latest, '值班组长周日也能安排电话。')];
+    await runDiscussionRound(f.db, f.model, roomId);
+    const intervening = speeches(f.filename, roomId).at(-1);
+    expect(intervening.speakerId).toBe(intent === 'rebut' ? 'host' : 'manager');
+    if (intent === 'rebut') {
+      expect(intervening.text).toBe(question);
+      f.model.proposals.hostFollowUp = { id: 'next-question', speakerId: 'host', text: '还有哪些冻结条件？' };
+      f.model.proposals.candidates = [
+        offer('answer', 'merchant', 'supplement', intervening.id, '商户先登记这两天的损失。'),
+        offer('keep-arguing', 'engineer', 'rebut', 'T1', '组长周日无法授权。'),
+      ];
+      await runDiscussionRound(f.db, f.model, roomId);
+      expect(speeches(f.filename, roomId).at(-1).speakerId).toBe('merchant');
+    }
+  });
+
+  it.each([
+    ['商户周六报失后应由谁冻结账户？', 'host'],
+    ['两位平时用什么工具烘焙面包？', 'engineer'],
+  ])('已有专家提出问题但无人回应，检验主持人拟提的“%s”', async (text, winner) => {
+    const f = getFixture();
+    const roomId = weekendDebate(f);
+    f.addSpeech(roomId, { id: 'open-question', speakerId: 'merchant', text: '周六报失的商户该找谁冻结账户？' });
+    f.model.proposals.candidates = [{ id: 'older', speakerId: 'engineer', intent: 'supplement',
+      replyTo: 'T1', text: '周一的电话登记还要留备份。' }];
+    f.model.proposals.hostFollowUp = { id: 'ask', speakerId: 'host', text };
+    await runDiscussionRound(f.db, f.model, roomId);
+    expect(speeches(f.filename, roomId).at(-1).speakerId).toBe(winner);
+  });
+
+  it('两条已播原话已构成分歧，即使两人都以补充方式发言，主持人也能介入', async () => {
+    const f = getFixture();
+    const roomId = f.room({ topic: '场馆是否应该提前开门？' });
+    f.addSpeech(roomId, { id: 'open', speakerId: 'host', text: '场馆能否提前开门？' });
+    f.addSpeech(roomId, { id: 'first', speakerId: 'manager', text: '我支持场馆提前开门。' });
+    f.addSpeech(roomId, { id: 'second', speakerId: 'engineer', text: '我反对场馆提前开门。' });
+    f.model.proposals.insights = [{ kind: 'disagreement', text: '双方对是否场馆提前开门存在分歧', sourceIds: ['first', 'second'] }];
+    await runDiscussionRound(f.db, f.model, roomId);
+    f.model.proposals.insights = [];
+    f.model.proposals.candidates = [{ id: 'proposal', speakerId: 'merchant', intent: 'supplement',
+      replyTo: 'second', text: '我可以调整商户的备货时间。' }];
+    f.model.proposals.hostFollowUp = { id: 'why', speakerId: 'host', text: '场馆提前开门需要谁提前到岗？' };
+    await runDiscussionRound(f.db, f.model, roomId);
+    expect(speeches(f.filename, roomId).at(-1).speakerId).toBe('host');
+  });
+
+  it('持续等待的嘉宾也能打断连续的反驳链', async () => {
+    const f = getFixture();
+    const roomId = weekendDebate(f);
+    for (let i = 0; i < 6; i++) {
+      f.addSpeech(roomId, { id: 'turn' + i, speakerId: i % 2 ? 'manager' : 'engineer', text: '补充条件' + i });
+    }
+    f.model.proposals.candidates = [
+      { id: 'repeat', speakerId: 'engineer', intent: 'rebut', replyTo: 'turn5', text: '这项条件尚待核实。' },
+      { id: 'new', speakerId: 'merchant', intent: 'supplement', replyTo: 'T1', text: '我们接到过无法冻结的报失电话。' },
+    ];
+    await runDiscussionRound(f.db, f.model, roomId);
+    expect(speeches(f.filename, roomId).at(-1).speakerId).toBe('merchant');
+  });
+
   it('主管连续发言又两次抢答时，持续提供有效回应的工程师在两步内获播', async () => {
     const f = getFixture();
     const roomId = weekendDebate(f);

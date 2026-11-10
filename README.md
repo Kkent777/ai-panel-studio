@@ -86,13 +86,14 @@ VITE_API_BASE_URL=http://127.0.0.1:3001 pnpm --dir frontend dev
 ## 验证与限制
 
 - **固定样例。** 在新检出、无 Key 的环境中，Chromium 已在 390×844、1440×900 和 1920×1080 三个视口验证双方的焦点、逐字原话和回看后返回直播。仅启动前端和连接本地 API 的前端均可走这条路径。[浏览器断言](frontend/tests/studio.spec.ts) · [焦点与滚动记录](docs/stage-03.md)
-- **大厅与阵容。** 三种视口均测过 13 场讨论的列表和六位专家加一名主持人的名单。滚动到最后一项时页面保持原位，Tab 和 Enter 可以直接确认开播。[修复前尺寸](docs/stage-07/layout-before.md) · [修复后尺寸与复跑命令](docs/stage-07/layout-after.md)
+- **大厅与阵容。** 大厅每两秒查询一次房间列表。在另一浏览器开播或结束讨论，已打开的大厅也会更新。新生成的每位嘉宾都有职业和头衔。三种视口均测过 13 场讨论及七人阵容的滚动，Tab 和 Enter 可以直接确认开播。[修复前尺寸](docs/stage-07/layout-before.md) · [修复后尺寸与复跑命令](docs/stage-07/layout-after.md)
 - **动态房间。** 用模型替身、真实 HTTP/SSE 和临时 SQLite 可复跑自拟题创建、房主确认和断线续读。阶段 06 的真实 Gemini 完整场归档了 7 条公开原话和主持人总结。阶段 07 的定向实测从归档检查点恢复，只调用一次真实模型生成总结。其他真实房间曾因 429、503 或引用校验失败而中断。[端到端测试](frontend/integration/live.spec.ts) · [真实完整场](docs/stage-06/gemini-room.json) · [总结单次复验](docs/stage-07/gemini-summary.json)
+- **四位专家的真实讨论。** 社区图书馆议题中，两位嘉宾分别选择提早开门和午间增开借阅台。浏览器在直播中显示了引用双方原话的分歧卡；主持人随后追问只有两人值班时如何保障休息，下一位专家直接回应。[现场记录与复跑](docs/library-live-check.md)
 - **洞察与总结。** 共识和分歧都需要本房至少两位嘉宾的已播陈述。主持人的提问可以交代背景，只有表态才能作为立场证据。发布回归逐项核对同一行动的赞成与反对、被省略的前提，以及洞察正文是否更换了行动。收尾只取本房通过检查的洞察或已播原话。对明确投票、动作及条件能直接对齐的句式，程序可自动发布。含蓄表态、自由转述或复杂前提可能会使有依据的洞察暂缓，仍可从实录核对原话。[发布回归用例](backend/tests/editor-publication.test.mjs) · [阶段 07 验收及适用范围](docs/stage-07.md)
 - **改口与撤回。** 嘉宾对同一行动和条件明确改口后，原洞察卡会标出“已撤回”。点“查看撤回原话”可定位到这次发言；原来的两条引用仍能回看。迟到的旧提案不能使用失效立场，新共识或分歧需要仍然有效的来源。[两种发言顺序的实测](docs/stance-retractions.md)
 - **运行范围。** 开发服务绑定本机回环地址。前端只运行固定样例时，自拟题保存在当前浏览器会话的草稿中。Gemini 路径需要可用的后端凭据和上游连接。[架构、信任边界与资源预算](docs/design.md#信任边界与资源预算)
 
-复跑浏览器检查时，先在本机安装 Playwright Chromium。已有 Chrome 也可用 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` 指向其可执行文件。以下浏览器用例会启动独立前端，请确保样例端口 5274、动态端口 5187/3187 和逐帧测试端口 5193/3193 空闲。动态测试使用临时 SQLite 和模型替身。
+复跑浏览器检查时，先在本机安装 Playwright Chromium。已有 Chrome 也可用 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` 指向其可执行文件。按下列顺序执行时，样例与布局使用 5274/15274，动态、逐帧和安全用例分别使用 5187/3187、5193/3193 和 5194/3194。动态测试使用临时 SQLite 和模型替身。
 
 ```sh
 pnpm --dir backend typecheck
@@ -100,9 +101,10 @@ pnpm --dir backend test
 pnpm --dir frontend build
 pnpm --dir frontend test:events
 pnpm --dir frontend exec playwright install chromium
-CI=1 PLAYWRIGHT_TEST_PORT=5274 pnpm --dir frontend exec playwright test -g '用键盘追溯分歧双方'
+CI=1 PLAYWRIGHT_TEST_PORT=5274 pnpm --dir frontend test:e2e
 pnpm --dir frontend exec playwright test --config playwright.live.config.ts
 pnpm --dir frontend exec playwright test --config playwright.occupation.config.ts
+pnpm --dir frontend exec playwright test --config playwright.security.config.ts
 ```
 
 ## 根据实测安排的后续改进

@@ -1,3 +1,4 @@
+import { maxPublicTextLength } from './public-text.mjs';
 import { supportsFinding, supersedingSpeech } from './stance-evidence.mjs';
 
 // Inspect the speaker's own words. Question marks in a quoted title and a
@@ -47,7 +48,7 @@ const endSentence = text => /[。！？!?…]$/u.test(text) ? text : text + '。
 export function closingEvidence(snapshot) {
   const guests = new Map(snapshot.guests.map(guest => [guest.guestId, guest]));
   const published = new Map(snapshot.speeches.map(speech => [speech.speechId, speech]));
-  const findings = snapshot.insights.slice(-12).filter(insight => {
+  const findings = snapshot.insights.filter(insight => {
     if (insight.withdrawnBy) return false;
     const sources = insight.citations.map(citation => {
       const speech = published.get(citation.speechId);
@@ -59,7 +60,13 @@ export function closingEvidence(snapshot) {
       .map(speech => speech.text);
     return supportedInsight(insight, sources, snapshot.topic, questions)
       && !supersedingSpeech(insight, sources, snapshot.speeches, snapshot.topic);
-  }).map(({ kind, text }) => (kind === 'consensus' ? '本场共识：' : '本场分歧：') + endSentence(text));
+  }).slice(-12).map(({ kind, text }) => {
+    const label = kind === 'consensus' ? '共识' : '分歧';
+    const line = '本场' + label + '：' + endSentence(text);
+    if (line.length <= maxPublicTextLength) return line;
+    // Long public attributions can exceed the model's limit once names are added.
+    return text.length <= maxPublicTextLength ? text : '本场有一项' + label + '，双方原话见' + label + '卡。';
+  });
   const successors = new Map();
   for (const speech of snapshot.speeches) {
     const next = supersedingSpeech(null, [speech], snapshot.speeches, snapshot.topic);
@@ -83,12 +90,26 @@ export function closingEvidence(snapshot) {
   }
   const revisedQuotes = current.filter(speech => currentEvidenceIds.has(speech.speechId)).slice(-2).map(quote);
   const fallback = findings.length ? findings.slice(-3) : revisedQuotes.length ? revisedQuotes : speeches.slice(-2);
-  return { summaryLines, fallback };
+  return { summaryLines, findings, fallback };
 }
 
-export function publishableSummary(proposal, { summaryLines, fallback }) {
-  const selected = summaryLines.map(line => ({ line, index: proposal.indexOf(line) }))
+export function publishableSummary(proposal, { summaryLines, findings, fallback }) {
+  const matches = summaryLines.map(line => ({ line, index: proposal.indexOf(line) }))
     .filter(match => match.index >= 0).sort((a, b) => a.index - b.index);
-  if (selected.length) return selected.map(match => match.line).join('');
-  return fallback.join('') || '本场尚无可供总结的已播发言。';
+  const lines = matches.length ? matches.map(match => match.line) : [...fallback];
+  const finding = lines.find(line => findings.includes(line)) ?? findings.at(-1);
+  if (finding && !lines.includes(finding)) lines.unshift(finding);
+
+  // Reserve room for a verified finding while preserving the selected order.
+  // Full lines keep attributions and quotations intact, including surrogate pairs.
+  const keep = new Set(finding ? [finding] : []);
+  let remaining = maxPublicTextLength - (finding?.length ?? 0);
+  for (const line of lines) {
+    if (keep.size < 3 && !keep.has(line) && line.length <= remaining) {
+      keep.add(line);
+      remaining -= line.length;
+    }
+  }
+  const summary = [...new Set(lines)].filter(line => keep.has(line)).join('');
+  return summary || (lines.length ? '本场的完整发言可在现场实录中查看。' : '本场尚无可供总结的已播发言。');
 }

@@ -77,6 +77,23 @@ describe('用发言的播出顺序复核立场', () => {
     expect.soft(summaryLines).not.toContain(closingLine(agree));
   });
 
+  it.each([
+    ['先发共识', true, '场馆提前开门', '我收回刚才的意见。我坚决反对场馆提前开门。'],
+    ['迟报共识', false, '场馆提前开门', '我坚决反对场馆提前开门。'],
+    ['先发共识', true, '延长自习室开放时间', '我不再支持延长自习室开放时间了。'],
+    ['迟报共识', false, '开放夜间预约', '我不再支持开放夜间预约了。'],
+  ])('%s后复核“%s / %s / %s”的公开版本', async (_, early, action, text) => {
+    const agree = consensus(action);
+    const change = say('manager', text);
+    const { ended, oldQuote } = await broadcast(fixture(), action, [
+      first(action), second(action), ...(early ? [record(agree), change] : [change, record(agree)]),
+    ]);
+    expect(ended.publications.map(i => Boolean(i.withdrawnBy))).toEqual(early ? [false, true] : []);
+    expect(ended.snapshot.insights.filter(i => !i.withdrawnBy)).toEqual([]);
+    expect(ended.snapshot.summary).not.toContain(agree.text);
+    expect(ended.snapshot.summary).not.toContain(oldQuote);
+  });
+
   it('先发布有据共识，改口当轮没有模型修订也要向直播观众纠正', async () => {
     const agree = consensus(venue);
     const { live, ended, oldQuote } = await broadcast(fixture(), venue, [

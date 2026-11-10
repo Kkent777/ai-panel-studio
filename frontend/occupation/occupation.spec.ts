@@ -80,9 +80,9 @@ test('真实建场的可读状态、职业与实录在刷新、切房和原生�
     async generateRoster() {
       calls.roster++
       return [
-        { id: 'host', role: 'host', name: '范禾', title: '栏目主持', stance: '追问等车时间。', color: '#3B5065' },
+        { id: 'host', role: 'host', name: '范禾', occupation: '记者', title: '栏目主持', stance: '追问等车时间。', color: '#3B5065' },
         { id: 'doctor', role: 'expert', name: '夏盈', occupation: '急诊医生', title: '夜班负责人', stance: '支持按整点发车。', color: '#326A52' },
-        { id: 'driver', role: 'expert', name: '文舒', title: '车队领班', stance: '支持随到随走。', color: '#805230' },
+        { id: 'driver', role: 'expert', name: '文舒', occupation: '公交司机', title: '车队领班', stance: '支持随到随走。', color: '#805230' },
       ]
     },
     async open() {
@@ -165,7 +165,8 @@ test('真实建场的可读状态、职业与实录在刷新、切房和原生�
     const doctor = lineup.getByRole('listitem').filter({ hasText: '夏盈' })
     await expect(doctor).toContainText('夜班负责人')
     expect.soft(await doctor.innerText()).toContain('急诊医生')
-    await expect(lineup.getByText('车队领班', { exact: true })).toBeVisible()
+    await expect(lineup.getByText('公交司机 · 车队领班', { exact: true })).toBeVisible()
+    await expect(lineup.getByText('记者 · 栏目主持', { exact: true })).toBeVisible()
     await capture('confirmation')
 
     await page.getByRole('button', { name: '确认开播' }).click()

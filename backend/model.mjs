@@ -1,5 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
-import { geminiSchema } from './schemas.mjs';
+import { publicChoice, questionChoices } from './choice-evidence.mjs';
+import { choiceStatements, geminiSchema, utterance } from './schemas.mjs';
 import { phasePrompts } from './prompts.mjs';
 
 async function retryInfoSeconds(body) {
@@ -30,6 +31,23 @@ async function retryInfoSeconds(body) {
   } finally {
     reader.releaseLock();
   }
+}
+
+// Consume the provider-only selection. If it cannot be spoken as written
+// together with the reason, the candidate keeps their original speech.
+function composeChoice(candidate, options, lines, transcript) {
+  const { choiceLine, speakerId, intent, text } = candidate;
+  delete candidate.choiceLine;
+  if (choiceLine == null) return;
+  if (!lines.includes(choiceLine)) {
+    throw Object.assign(new Error('模型选择了本议题之外的公开原话。'), { code: 'MODEL_OUTPUT' });
+  }
+  if (intent === 'silent' || typeof text !== 'string' || !/^因为[^\s。！？!?，,]/u.test(text) || lines.some(line => text.includes(line))) return;
+  const reasonChoice = publicChoice(text.slice(2), options);
+  if (reasonChoice && lines[reasonChoice.index] !== choiceLine) return;
+  const alreadyChose = transcript.some(speech => speech.guestId === speakerId && typeof speech.text === 'string'
+    && (lines.some(line => speech.text.startsWith(line)) || publicChoice(speech.text, options)));
+  if (!alreadyChose && utterance.safeParse(choiceLine + text).success) candidate.text = choiceLine + text;
 }
 
 export function createGeminiModel({
@@ -89,6 +107,8 @@ export function createGeminiModel({
       return { ...speech, speechId: aliases.get(speech.speechId) };
     }
     const wire = { ...input };
+    const options = questionChoices(input.topic ?? '');
+    if (options.length) wire.decisionOptions = options;
     if (input.transcript) wire.transcript = input.transcript.map(withAlias);
     if (input.insights) wire.insights = input.insights.map(item => ({ ...item, citations: item.citations.map(withAlias) }));
 
@@ -101,7 +121,11 @@ export function createGeminiModel({
     }
     const proposal = await request('discussion', wire, signal);
     if (Array.isArray(proposal?.candidates)) {
+      const lines = choiceStatements(options);
       for (const candidate of proposal.candidates) {
+        if (lines.length && candidate && Object.hasOwn(candidate, 'choiceLine')) {
+          composeChoice(candidate, options, lines, input.transcript ?? []);
+        }
         if (typeof candidate?.replyTo === 'string') candidate.replyTo = resolve(candidate.replyTo);
       }
     }
