@@ -1,0 +1,27 @@
+{
+  "received": [
+    {
+      "state": "ready",
+      "focus": "补充已有发言"
+    },
+    {
+      "state": "speaking",
+      "focus": "补充已有发言"
+    },
+    {
+      "state": "finished",
+      "focus": "补充已有发言"
+    }
+  ],
+  "ready": {
+    "frames": 0,
+    "continuousMs": 0
+  },
+  "speaking": {
+    "frames": 0,
+    "continuousMs": 0
+  },
+  "firstSpeechFrameState": "已发言",
+  "firstInsightFrameState": "已发言",
+  "retainedKeyboardFocus": true
+}

@@ -58,6 +58,7 @@ button {
 }
 .app-header {
   height: 64px;
+  flex: none;
   background: #fff;
   border-bottom: 1px solid #e2e3eb;
   position: relative;
@@ -172,10 +173,24 @@ button {
   max-width: 1512px;
   margin: 0 auto;
 }
+#root:has(> .lobby, > .confirm) {
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+.lobby,
+.confirm {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
 .lobby {
-  padding: 35px 0 55px;
+  padding: 35px 0 20px;
 }
 .lobby-heading {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -205,10 +220,13 @@ button {
 .hero {
   isolation: isolate;
   position: relative;
-  overflow: hidden;
+  overflow: auto;
+  overscroll-behavior-y: contain;
   border-radius: 18px;
   color: #fff;
-  min-height: 318px;
+  flex: none;
+  min-height: min(318px, 46dvh);
+  max-height: 46dvh;
   background: #191a30;
 }
 .hero-image {
@@ -302,6 +320,9 @@ button {
   font-weight: 600;
 }
 .room-list {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   margin-top: 29px;
 }
 .list-heading,
@@ -313,6 +334,7 @@ button {
   justify-content: space-between;
 }
 .list-heading {
+  flex: none;
   gap: 16px;
   margin-bottom: 16px;
 }
@@ -357,6 +379,13 @@ button {
 .room-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: start;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  /* Keep the keyboard outline inside the scrollport. */
+  margin: -6px;
+  padding: 6px;
   gap: 15px;
 }
 .room-card {
@@ -545,6 +574,7 @@ button {
   padding: 30px 0 42px;
 }
 .back-link {
+  align-self: flex-start;
   gap: 5px;
   font-size: 13px;
   color: #676579;
@@ -569,6 +599,13 @@ button {
   font-size: 16px;
   line-height: 1.6;
   color: #4f4d65;
+  max-height: min(8em, 22dvh);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+.confirm > :not(.confirm-list) {
+  flex: none;
 }
 .roster-heading {
   margin: 22px 0 12px;
@@ -584,7 +621,9 @@ button {
   background: #fff;
   border: 1px solid #e1e0e9;
   border-radius: 13px;
-  overflow: hidden;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
 }
 .confirm-list li {
   display: grid;
@@ -593,6 +632,7 @@ button {
   gap: 15px;
   padding: 17px 22px;
   border-bottom: 1px solid #eaebf0;
+  overflow-wrap: anywhere;
 }
 .confirm-list li:last-child {
   border-bottom: 0;
@@ -641,7 +681,7 @@ button {
     padding: 40px 48px;
   }
   .hero {
-    min-height: 385px;
+    min-height: min(385px, 46dvh);
   }
   .room-card {
     padding: 23px;
@@ -761,7 +801,7 @@ button {
     padding: 20px;
   }
   .confirm-list li {
-    grid-template-columns: 38px 1fr;
+    grid-template-columns: 38px minmax(0, 1fr);
     gap: 7px 12px;
     padding: 15px;
   }

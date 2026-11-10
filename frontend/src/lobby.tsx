@@ -157,7 +157,7 @@ export function Lobby({
             ))}
           </div>
         </div>
-        <div className="room-grid">
+        <div className="room-grid" role="region" aria-label="讨论房间" tabIndex={0}>
           {visible.map((room) => {
             const { name, icon: Icon, tone } = metaFor(room.sampleId)
             const live = room.state === 'live'
@@ -379,7 +379,7 @@ export function Confirmation({
             {notice || '嘉宾阵容'}
           </div>
           <h1>确认嘉宾阵容</h1>
-          <p>{topic}</p>
+          <p role="region" aria-label="讨论议题全文" tabIndex={0}>{topic}</p>
         </div>
       </div>
       {guests.length > 0 && (
@@ -392,7 +392,7 @@ export function Confirmation({
               {experts} 位专家
             </span>
           </div>
-          <ul aria-label="嘉宾阵容" className="confirm-list">
+          <ul aria-label="嘉宾阵容" className="confirm-list" tabIndex={0}>
             {guests.map((g) => (
               <li key={g.guestId} style={{ '--guest-color': g.color } as React.CSSProperties}>
                 <div className="guest-avatar">{g.name[0]}</div>

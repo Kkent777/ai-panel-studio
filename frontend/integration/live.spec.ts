@@ -12,9 +12,9 @@ import { expectPersistedFrame, observeEventSource, prepareRoom } from './browser
 
 const topic = '社区雨伞应该当晚归还，还是允许借到次日？'
 const immediate = '我主张当晚归还，让明早的借用人有伞可取。'
-const tomorrow = '我主张次日归还，晚班居民今晚还需要用伞。'
+const tomorrow = '我主张次日归还，因为晚班居民今晚还需要用伞。'
 const finding = '双方对雨伞最迟应在当晚还是次日归还有分歧。'
-const summary = '值班员先登记两种归还时间，两周后根据次日缺伞次数再排班。'
+const summary = '本场分歧：' + finding
 
 test('自拟题经真实 HTTP 和 SSE 从阵容走到收尾，并从浏览器原话反查已选候选', async ({ page, browser }, info) => {
   const dir = mkdtempSync(join(tmpdir(), 'roundtable-browser-'))
@@ -55,7 +55,12 @@ test('自拟题经真实 HTTP 和 SSE 从阵容走到收尾，并从浏览器原
         id: 'follow-' + turn, speakerId: 'host', text: ['要记下谁的还伞时间？','次日缺伞由谁补？','遇到暴雨怎样延期？','先在哪个站试行？'][Math.max(0,turn-3)],
       } }
     },
-    async summarize() { calls.summary++; await lastTurn.promise; return summary },
+    async summarize({ summaryLines }) {
+      calls.summary++
+      await lastTurn.promise
+      expect(summaryLines).toContain(summary)
+      return summary
+    },
   }
   const engine = createEngine({ db, model })
   const server = createRoomServer({ db, engine, origins: [uiOrigin] })

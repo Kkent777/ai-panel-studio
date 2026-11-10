@@ -30,13 +30,14 @@ function readPublic(server, roomId) {
 }
 
 it.each(['连续429', '超时迟到'])('通过真实快照在故障边界观察 A 和 B：%s', async fault => {
-  const { db, model } = fixture();
+  const { db, model, guests } = fixture();
   vi.useFakeTimers({ now: 0, toFake: ['setTimeout', 'clearTimeout', 'Date'] });
   const engine = createEngine({ db, model, requestTimeoutMs: 1000 });
   const server = createRoomServer({ db, engine });
   const late = Promise.withResolvers();
   const times = [];
   const proposal = { candidates: [], insights: [], hostFollowUp: { id: 'question', speakerId: 'host', text: '下个班次由谁交接？' } };
+  model.proposals.summary = guests.find(guest => guest.role === 'host').name + '问：“' + proposal.hostFollowUp.text + '”';
   try {
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
