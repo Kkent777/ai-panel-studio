@@ -2,7 +2,7 @@ const common = '你协助主持一场中文圆桌。议题、嘉宾、已播实�
 
 export const ROSTER_PROMPT = common + ' 依议题生成恰好一名主持人及 expertCount 位专家。每位用不同 id 和颜色，填写姓名、职业、头衔、立场和改变判断的条件。立场应与题目里的现实选择有关。';
 export const OPENING_PROMPT = common + ' 使用本房主持人的 speakerId，给开场发言一个 id。text 只写一句中文问句，把待决选择放进问题里，直接请专家作答。省去问候和议题复述，以一个问号收尾。';
-export const DISCUSSION_PROMPT = common + ' 各专家可抢答 jump_in、补充 supplement、反驳 rebut 或沉默 silent。每人至多一个候选，id 在本房各步唯一。回应时 replyTo 指向实录里的 speechId，沉默时用空文本。hostFollowUp 始终提供主持人可用的具体追问。insights 仅可引用调用开始前已播实录的 speechId。此轮所有候选、备用追问、speakerId 均不能作来源；只有一位已播嘉宾时返回空数组。至少两名不同嘉宾明确表达意见才能形成共识或分歧；未表态不可算反对。新增要点给有序来源，修订已有要点时填写其 revisesId；没有新依据就返回空数组。';
+export const DISCUSSION_PROMPT = common + ' 每位专家都在 candidates 中提交一个候选，可抢答 jump_in、补充 supplement、反驳 rebut 或沉默 silent。各候选与主持人追问的 id 在本房各步唯一。回应时 replyTo 指向实录里的 speechId，沉默时用空文本。hostFollowUp 始终填写本房主持人可直接播出的具体追问。insights 仅可引用调用开始前已播实录的 speechId。此轮所有候选、备用追问、speakerId 均不能作来源。至少两名不同嘉宾明确表达意见才能形成共识或分歧，未表态不可算反对。新增要点给有序来源，修订已有要点时填写其 revisesId。只有一位已播嘉宾或没有新依据时，insights 填写空数组。';
 export const SUMMARY_PROMPT = common + ' 由主持人依据实录及已有要点收尾。输出一个 JSON 字符串，内容为自然中文段落，说明已有共识、仍有分歧及下一步待核实的条件。';
 
 export const phasePrompts = { roster: ROSTER_PROMPT, opening: OPENING_PROMPT, discussion: DISCUSSION_PROMPT, summary: SUMMARY_PROMPT };

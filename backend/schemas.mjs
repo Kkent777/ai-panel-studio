@@ -44,8 +44,23 @@ export function geminiSchema(phase, input) {
     return subset;
   }
   const wire = supported(schema);
-  if (phase === 'discussion') constrainInsightSources(wire, input);
+  if (phase === 'discussion') {
+    constrainSpeakers(wire.properties, input.guests ?? []);
+    constrainInsightSources(wire, input);
+  }
   return wire;
+}
+
+function constrainSpeakers(fields, guests) {
+  const host = guests.find(guest => guest.role === 'host');
+  if (!host) return;
+  const followUp = fields.hostFollowUp.anyOf.find(shape => shape.type === 'object');
+  followUp.properties.speakerId.enum = [host.guestId];
+  fields.hostFollowUp = followUp;
+
+  const expertIds = guests.filter(guest => guest.role === 'expert').map(guest => guest.guestId);
+  fields.candidates.minItems = fields.candidates.maxItems = expertIds.length;
+  fields.candidates.description = '按以下专家 guestId 顺序每人填写一个候选，speakerId 对应本人。沉默也填写 silent：' + JSON.stringify(expertIds);
 }
 
 // A model can suggest which earlier words support a claim; it cannot mint published speech IDs.

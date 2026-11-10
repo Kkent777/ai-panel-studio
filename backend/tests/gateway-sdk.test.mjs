@@ -46,6 +46,32 @@ it('三句开场整条拒绝，只记一次请求', async () => {
   expect(db.prepare('SELECT outcome FROM model_attempts WHERE room_id=?').all(roomId)).toEqual([{ outcome: 'failed' }]);
 });
 
+it('真实阵容的讨论要求每位专家表态，即使全体沉默也有本场主持人的追问可播', async () => {
+  const { db, room, guests } = get();
+  const members = guests.map(guest => guest.role === 'host' ? { ...guest, id: 'moderator-42' } : guest);
+  const roomId = room({ guests: members });
+  const experts = members.filter(member => member.role === 'expert');
+  let schema;
+  const text = '请哪位专家具体说明这一做法如何分配时段？';
+  const model = createGeminiModel({ apiKey: 'test-only', fetchImpl: async (_, init) => {
+    schema = JSON.parse(init.body).generationConfig.responseJsonSchema;
+    const fallback = schema.properties.hostFollowUp;
+    if (fallback.anyOf) return generated({ candidates: [], insights: [], hostFollowUp: null });
+    const candidates = experts.map(({ id }) => ({ id: 'silent-' + id, speakerId: id, intent: 'silent', replyTo: null, text: '' }));
+    return generated({ candidates, insights: [], hostFollowUp: { id: 'q', speakerId: fallback.properties.speakerId.enum[0], text } });
+  } });
+  const { runDiscussionRound } = await import('../round.mjs');
+  await expect(runDiscussionRound(db, model, roomId)).resolves.toBeUndefined();
+  expect(schema.required).toContain('hostFollowUp');
+  const { candidates, hostFollowUp } = schema.properties;
+  expect(hostFollowUp.properties.speakerId.enum).toEqual(['moderator-42']);
+  expect(candidates.minItems).toBe(experts.length);
+  for (const { id } of experts) expect(candidates.description).toContain(id);
+  expect(db.prepare('SELECT guest_id, text FROM published_speeches WHERE room_id=?').all(roomId)).toEqual([
+    { guest_id: 'moderator-42', text },
+  ]);
+});
+
 it('SDK 的 429 保留 HTTP Retry-After，且 SDK 内部不私自重试', async () => {
   let calls = 0;
   const model = createGeminiModel({ apiKey: 'test-only', fetchImpl: async () => {
