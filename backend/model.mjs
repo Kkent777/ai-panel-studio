@@ -1,4 +1,5 @@
 import { GoogleGenAI } from '@google/genai';
+import { questionChoices } from './choice-evidence.mjs';
 import { geminiSchema } from './schemas.mjs';
 import { phasePrompts } from './prompts.mjs';
 
@@ -89,6 +90,8 @@ export function createGeminiModel({
       return { ...speech, speechId: aliases.get(speech.speechId) };
     }
     const wire = { ...input };
+    const options = questionChoices(input.topic ?? '');
+    if (options.length) wire.decisionOptions = options;
     if (input.transcript) wire.transcript = input.transcript.map(withAlias);
     if (input.insights) wire.insights = input.insights.map(item => ({ ...item, citations: item.citations.map(withAlias) }));
 

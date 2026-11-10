@@ -89,3 +89,28 @@ it('只有一句带理由的明确表态，后续无条件收回也可修订旧�
   expect(withdrawn.insights).toHaveLength(1);
   expect(withdrawn.insights[0].withdrawnBy).toBe(withdrawn.speeches.at(-1).speechId);
 });
+
+it.each([
+  [question, '我支持提前一小时开门，早间人流高峰期能更高效地满足周边居民的借阅需求。',
+    '我支持午间增开借阅台，这样不仅能覆盖下班族群，也能避免员工疲劳作战导致的服务质量下降。', true],
+  ['邮局应该提早一小时营业，还是沿用现有营业时段并在午休开放自提柜？',
+    '我支持提早一小时营业，排队的居民可以提前取件。', '我支持午休开放自提柜，也能减少等候时间。', true],
+  ['邮局应该沿用现有营业时段，还是沿用现有营业时段并开放自提柜？',
+    '我支持沿用现有营业时段。', '我支持沿用现有营业时段并开放自提柜。', false],
+  ['社区应该开设夜间班，还是增加导诊台并提供咨询？', '我支持开设夜间班。', '我支持提供咨询。', false],
+  ['社区应该开设夜间班，还是保留原值班热线并提供咨询？', '我支持开设夜间班。', '我支持提供咨询。', false],
+  ['邮局应该延长取餐时间，还是保持现有营业时间并提供自提柜？', '我支持延长取餐时间。', '我支持提供自提柜。', false],
+  ['维修单应该上门取件，还是维持原流程并上门取件？', '我支持上门取件。', '我支持维持原流程并上门取件。', false],
+  [question, '我支持提前一小时开门，但必须额外配一名值班员。', '我支持午间增开借阅台。', false],
+  [question, '我支持提前一小时开门。', '我只是转述：我支持午间增开借阅台。', false],
+])('据完整上下文核实保留现行安排时的另一种服务：%s / %s / %s', async (topic, left, right, expected) => {
+  const { f, roomId } = start(topic);
+  await turn(f, roomId, 'one', 'manager', left);
+  const room = await turn(f, roomId, 'two', 'engineer', right);
+  expect(room.insights).toHaveLength(expected ? 1 : 0);
+  if (!expected) return;
+  const [finding] = room.insights;
+  expect(finding.kind).toBe('disagreement');
+  expect(finding.citations.map(c => room.speeches.find(s => s.speechId === c.speechId).text)).toEqual([left, right]);
+  expect(closingEvidence(room).summaryLines[0]).toContain(finding.text);
+});

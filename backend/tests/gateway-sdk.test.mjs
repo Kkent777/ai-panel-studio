@@ -184,7 +184,9 @@ it('首轮不得把 c-1/c-2 草稿写进洞察；后续 SDK 只给已播来源�
   expect(sources.items.enum).toEqual(['S1', 'S2']);
   expect(sent[1].input.transcript.map(turn => turn.speechId)).toEqual(['S1', 'S2']);
   expect(sent[1].schema.items.properties).not.toHaveProperty('revisesId');
-  await model.discuss({ roomId, transcript: published, insights: [{ insightId: 'I1', citations: [{ speechId: 'older' }] }] });
+  await model.discuss({ roomId, topic: '周三排练应固定给一支剧团，还是每周重新抽签？', transcript: published,
+    insights: [{ insightId: 'I1', citations: [{ speechId: 'older' }] }] });
+  expect(sent[2].input.decisionOptions).toEqual(['固定给一支剧团', '每周重新抽签']);
   const fields = sent[2].schema.items.properties;
   expect(fields.sourceIds.items.enum).toEqual(['S1', 'S2', 'S3']);
   expect(sent[2].input.insights[0].citations).toEqual([{ speechId: 'S3' }]);
