@@ -1,0 +1,618 @@
+openapi: 3.1.0
+info:
+  title: AI 圆桌演播厅
+  version: 0.1.0
+  description: |
+    每个房间单独保存阵容、实录、洞察和有序事件。两场可以同时讨论完全相同的议题。
+    地址和查询以 roomId 定位房间。第二位观众打开同一地址即可读取快照并订阅直播。
+    只有本房创建者能生成阵容、确认开播。模型密钥、内部角色意向、提示词与草稿均留在后端。
+servers:
+  - url: http://127.0.0.1:3001
+    description: 本地 Node.js 后端
+security: []
+paths:
+  /rooms:
+    post:
+      operationId: createRoom
+      summary: 创建独立讨论，领取本房管理凭证
+      description: 返回 draft 房间。此时还没有嘉宾和模型任务。创建者在本机保存 ownerToken，分享房间时只传 roomId。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateRoom' }
+            example: { topic: '周末客服是否应该延长人工服务时间？' }
+      responses:
+        '201':
+          description: 已创建。明文管理凭证仅在此响应返回。
+          headers:
+            Cache-Control: { schema: { type: string, const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CreatedRoom' }
+              example:
+                roomId: room-a
+                state: draft
+                ownerToken: example-owner-token-a
+        '422': { $ref: '#/components/responses/InvalidInput' }
+    get:
+      operationId: listRooms
+      summary: 查看公开房间，按 roomId 加入一场讨论
+      responses:
+        '200':
+          description: 返回房间摘要。列表可同时出现多个同题房间。
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [rooms]
+                properties:
+                  rooms:
+                    type: array
+                    items: { $ref: '#/components/schemas/RoomListItem' }
+              example:
+                rooms:
+                  - { roomId: room-a, topic: '周末客服是否应该延长人工服务时间？', state: live }
+                  - { roomId: room-b, topic: '周末客服是否应该延长人工服务时间？', state: live }
+  /rooms/{roomId}/roster:
+    parameters:
+      - { $ref: '#/components/parameters/RoomId' }
+    post:
+      operationId: generateRoster
+      summary: 提交阵容生成任务，或重试生成阶段的失败
+      security: [{ ownerBearer: [] }]
+      description: |
+        draft 或 failed 且 failure.stage=generation 时可受理。受理后状态变为 generating，清除上次错误。
+        后端异步生成一位主持人与 expertCount 位专家。roster.ready 发布完整阵容并进入 awaiting_confirmation。
+        在 generating 或其余状态重复提交均返回 409。
+      responses:
+        '202':
+          description: 已受理，后续结果通过快照和事件公开。
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [roomId, state]
+                properties:
+                  roomId: { $ref: '#/components/schemas/Id' }
+                  state: { const: generating }
+              example: { roomId: room-a, state: generating }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NotOwner' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/InvalidRosterState' }
+  /rooms/{roomId}/start:
+    parameters:
+      - { $ref: '#/components/parameters/RoomId' }
+    post:
+      operationId: startRoom
+      summary: 确认阵容并开播
+      security: [{ ownerBearer: [] }]
+      description: |
+        只有创建者可操作。先查本房持久化的 startSeq，已有值即返回它与当前状态，replayed=true。
+        此规则同样适用于 ended 和直播阶段 failed。并发双击也只会有一次首次成功。
+        首次确认要求状态为 awaiting_confirmation。后端在一个数据库事务内切换到 live、写入唯一
+        room.started 事件并激活本房唯一的讨论任务。startSeq 为该事件序号。提交后由后端异步执行模型任务。
+        客户端超时后可安全重试。直播故障的断点恢复由后端执行，恢复沿用既有 startSeq 与事件序列。
+      responses:
+        '200':
+          description: 已确认开播，或返回同一次开播的回执。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StartReceipt' }
+              examples:
+                first:
+                  summary: 首次确认
+                  value: { roomId: room-a, state: live, startSeq: 4, replayed: false }
+                doubleClick:
+                  summary: 直播中再次点击
+                  value: { roomId: room-a, state: live, startSeq: 4, replayed: true }
+                afterEnd:
+                  summary: 结束后重送同一请求
+                  value: { roomId: room-a, state: ended, startSeq: 4, replayed: true }
+                afterFailure:
+                  summary: 直播任务已失败，创建者再次确认
+                  value: { roomId: room-a, state: failed, startSeq: 4, replayed: true }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NotOwner' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: 尚未有过开播，且当前状态不允许首次确认。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+              example: { code: INVALID_STATE, message: 请等待嘉宾阵容生成完毕。, roomId: room-a, state: generating }
+  /rooms/{roomId}/snapshot:
+    parameters:
+      - { $ref: '#/components/parameters/RoomId' }
+    get:
+      operationId: getSnapshot
+      summary: 一次读取整场可渲染状态及一致的游标
+      description: |
+        在同一数据库读事务取得房间、全量嘉宾、已播原话、已发布洞察、结束摘要与 cursor。
+        对象内容覆盖本房截至 cursor（含）的所有变更，speeches、insights 各自按 seq 升序。
+        默认一名主持人和四名专家。每个引用先在本快照按 speechId 找到原话，再按其 guestId 找到姓名和职业。
+        示例 A 的 a-i1 同时指向 a-s1、a-s2。房间 B 的同题发言不参与解析。首次加入和整页刷新均先读此接口。
+      responses:
+        '200':
+          description: 当前房间的公开投影。
+          headers:
+            Cache-Control: { schema: { type: string, const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Snapshot' }
+              examples:
+                roomA:
+                  $ref: '#/components/examples/RoomASnapshot'
+                roomB:
+                  $ref: '#/components/examples/RoomBSnapshot'
+        '404': { $ref: '#/components/responses/NotFound' }
+  /rooms/{roomId}/events:
+    parameters:
+      - { $ref: '#/components/parameters/RoomId' }
+    get:
+      operationId: subscribeRoom
+      summary: 追赶本房公开事件并持续接收新事件
+      description: |
+        每房从 1 开始，服务端按提交顺序分配连续 seq。游标 0 表示首次事件之前。
+        首次连接使用快照的 ?after=cursor。同一 EventSource 自动重连时，浏览器发送 Last-Event-ID。
+        只要该头存在就优先使用（含 "0"），忽略 URL 上的 after。两者都未给出时从 0 开始。
+        只发送路径所指房间中 seq 严格大于有效游标的事件，依 seq 升序。持久事件日志是唯一读取来源。
+        连续按最后发送的 seq 查询日志，订阅通知仅唤醒下一次查询，定时回查弥补通知丢失。
+        读历史与等待新写入之间到达的事件也能追上。心跳可用 SSE 注释，不设置 id。
+        每个有 id 的帧带 event 与一行 JSON data，末尾有一个空行。id 为 seq 的十进制表示。
+        客户端在本房按 (roomId, seq) 去重，仅在应用完整帧后推进游标。出现跨房帧或非连续序号应重读快照。
+        整页刷新重新获取完整快照，再用该快照 cursor 建立新的 EventSource。
+        非法、超前或已过保留窗口的游标在响应流开始前返回 JSON 错误。重新读取快照并使用新游标。
+        原生 EventSource 的 onerror 无法读取 HTTP 状态，可对持续重连失败关闭旧连接、重取快照并新建连接。
+        收到 room.ended 后客户端关闭流。已读至结束事件再连接时服务端返回 204。
+      parameters:
+        - name: after
+          in: query
+          required: false
+          description: 该房最后已应用的序号，缺省为 0。
+          schema: { $ref: '#/components/schemas/Cursor' }
+          example: 13
+        - name: Last-Event-ID
+          in: header
+          required: false
+          description: EventSource 自动重连的本房游标。格式非法时返回 400。
+          schema: { type: string, pattern: '^(0|[1-9][0-9]*)$' }
+          example: '9'
+      responses:
+        '200':
+          description: UTF-8 SSE。下表将 wire event 名映射到其 JSON data schema。
+          content:
+            text/event-stream:
+              schema: { type: string }
+              x-event-data-schemas:
+                room.state: { $ref: '#/components/schemas/RoomStateData' }
+                roster.ready: { $ref: '#/components/schemas/RosterReadyData' }
+                room.started: { $ref: '#/components/schemas/StartedData' }
+                guest.state: { $ref: '#/components/schemas/GuestStateData' }
+                speech.published: { $ref: '#/components/schemas/SpeechPublishedData' }
+                insight.published: { $ref: '#/components/schemas/InsightPublishedData' }
+                room.ended: { $ref: '#/components/schemas/EndedData' }
+                room.failed: { $ref: '#/components/schemas/FailedData' }
+              examples:
+                afterSnapshot:
+                  $ref: '#/components/examples/AfterSnapshotStream'
+                reconnect:
+                  $ref: '#/components/examples/ReconnectStream'
+        '204':
+          description: 此房间已结束且当前游标已读到末尾。EventSource 停止重连。
+        '400':
+          description: 有效游标非合法非负整数，或超过安全整数范围。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+              example: { code: INVALID_CURSOR, message: 游标必须是非负安全整数。, roomId: room-a }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: 有效游标大于本房最新序号。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+              example: { code: CURSOR_AHEAD, message: 游标超前，请重读本房快照。, roomId: room-b }
+        '410':
+          description: 游标之后所需的第一条事件已不在可重放的日志范围内。本阶段保留整场日志，此响应供未来启用有限保留期时使用。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+              example: { code: CURSOR_EXPIRED, message: 游标已过期，请重读本房快照。, roomId: room-a }
+components:
+  securitySchemes:
+    ownerBearer:
+      type: http
+      scheme: bearer
+      description: 房间级不透明凭证，通过 Authorization 请求头出示。
+  parameters:
+    RoomId:
+      name: roomId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+      example: room-a
+  responses:
+    InvalidInput:
+      description: 请求参数缺失、类型有误或超出范围。
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+          example: { code: INVALID_INPUT, message: 议题去除首尾空白后须为 1 至 300 个 Unicode 码点。 }
+    Unauthorized:
+      description: 缺少管理凭证，或凭证无效。
+      headers:
+        WWW-Authenticate: { schema: { type: string, const: Bearer } }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+          example: { code: UNAUTHORIZED, message: 请提供有效的管理凭证。 }
+    NotOwner:
+      description: 凭证有效，所属房间与路径不符。
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+          example: { code: NOT_OWNER, message: 此凭证没有本房的管理权限。 }
+    NotFound:
+      description: 找不到请求的房间。
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+          example: { code: ROOM_NOT_FOUND, message: 找不到该房间。 }
+    InvalidRosterState:
+      description: 只能在草稿或阵容生成失败时提交阵容生成。
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+          example: { code: INVALID_STATE, message: 阵容正在生成。, roomId: room-a, state: generating }
+  schemas:
+    Id:
+      type: string
+      minLength: 1
+    Cursor:
+      type: integer
+      minimum: 0
+      maximum: 9007199254740991
+    Seq:
+      type: integer
+      minimum: 1
+      maximum: 9007199254740991
+    Text:
+      type: string
+      minLength: 1
+      pattern: '[^ ]'
+      not: { pattern: '\u0000' }
+    Topic:
+      description: 去除首尾空白后存储的议题，长度单位为 Unicode 码点。
+      type: string
+      minLength: 1
+      maxLength: 300
+      # 列出 ECMAScript trim 字符，避免不同验证器对空白的定义不一致。
+      pattern: '^[^\u0009-\u000D\u0020\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF](?:[\s\S]*[^\u0009-\u000D\u0020\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF])?(?![\s\S])'
+      not: { pattern: '\u0000' }
+    ExpertCount:
+      type: integer
+      minimum: 2
+      maximum: 6
+      default: 4
+    StepLimit:
+      type: integer
+      minimum: 1
+      maximum: 12
+      default: 6
+    RoomState:
+      type: string
+      enum: [draft, generating, awaiting_confirmation, live, ended, failed]
+    GuestState:
+      type: string
+      enum: [idle, ready, speaking, finished]
+      description: 待机、举手准备发言、发言中、本次发言结束。
+    Focus:
+      oneOf: [{ $ref: '#/components/schemas/Text' }, { type: 'null' }]
+      description: 可公开给观众的关注点。暂无内容时为 null。
+    Failure:
+      type: object
+      additionalProperties: false
+      required: [stage, message]
+      properties:
+        stage: { type: string, enum: [generation, live] }
+        message: { $ref: '#/components/schemas/Text', description: 给观众看的恢复提示。 }
+    CreateRoom:
+      type: object
+      additionalProperties: false
+      required: [topic]
+      properties:
+        topic:
+          type: string
+          description: 允许首尾 ECMAScript 空白。服务端 trim 后校验 1–300 个 Unicode 码点，拒绝 U+0000。
+          pattern: '^[\u0009-\u000D\u0020\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]*[^\u0009-\u000D\u0020\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF](?:[\s\S]{0,298}[^\u0009-\u000D\u0020\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF])?[\u0009-\u000D\u0020\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]*(?![\s\S])'
+          not: { pattern: '\u0000' }
+        expertCount: { $ref: '#/components/schemas/ExpertCount' }
+        stepLimit: { $ref: '#/components/schemas/StepLimit' }
+    CreatedRoom:
+      type: object
+      additionalProperties: false
+      required: [roomId, state, ownerToken]
+      properties:
+        roomId: { $ref: '#/components/schemas/Id' }
+        state: { const: draft }
+        ownerToken: { type: string, minLength: 1, description: 仅创建响应中返回的房间管理凭证。 }
+    RoomListItem:
+      type: object
+      additionalProperties: false
+      required: [roomId, topic, state]
+      properties:
+        roomId: { $ref: '#/components/schemas/Id' }
+        topic: { $ref: '#/components/schemas/Topic' }
+        state: { $ref: '#/components/schemas/RoomState' }
+    StartReceipt:
+      type: object
+      additionalProperties: false
+      required: [roomId, state, startSeq, replayed]
+      properties:
+        roomId: { $ref: '#/components/schemas/Id' }
+        state: { type: string, enum: [live, ended, failed] }
+        startSeq: { $ref: '#/components/schemas/Seq' }
+        replayed: { type: boolean }
+      if: { properties: { replayed: { const: false } } }
+      then: { properties: { state: { const: live } } }
+    Guest:
+      type: object
+      additionalProperties: false
+      required: [guestId, role, name, title, stance, color, state, focus]
+      properties:
+        guestId: { $ref: '#/components/schemas/Id' }
+        role: { type: string, enum: [host, expert] }
+        name: { $ref: '#/components/schemas/Text' }
+        title: { $ref: '#/components/schemas/Text', description: 公开职业或头衔。 }
+        stance: { $ref: '#/components/schemas/Text' }
+        color: { type: string, minLength: 7, maxLength: 7, pattern: '^#[0-9a-fA-F]{6}$' }
+        state: { $ref: '#/components/schemas/GuestState' }
+        focus: { $ref: '#/components/schemas/Focus' }
+    Roster:
+      type: array
+      minItems: 3
+      maxItems: 7
+      items: { $ref: '#/components/schemas/Guest' }
+      contains: { properties: { role: { const: host } } }
+      minContains: 1
+      maxContains: 1
+      description: 恰有一名主持人，其余为 expertCount 名专家。guestId 在房内唯一。
+    Speech:
+      type: object
+      additionalProperties: false
+      required: [speechId, guestId, text, seq]
+      properties:
+        speechId: { $ref: '#/components/schemas/Id' }
+        guestId: { $ref: '#/components/schemas/Id', description: 本房阵容的发言人。 }
+        text: { $ref: '#/components/schemas/Text', description: 已正式发布、可原样定位的发言全文。 }
+        seq: { $ref: '#/components/schemas/Seq', description: 本房 speech.published 的事件序号。 }
+    Citation:
+      type: object
+      additionalProperties: false
+      required: [speechId]
+      properties:
+        speechId: { $ref: '#/components/schemas/Id', description: 与洞察同属一个 roomId 的已播原话。 }
+    Insight:
+      type: object
+      additionalProperties: false
+      required: [insightId, kind, text, citations, seq]
+      properties:
+        insightId: { $ref: '#/components/schemas/Id' }
+        kind: { type: string, enum: [disagreement, consensus] }
+        text: { $ref: '#/components/schemas/Text' }
+        citations:
+          type: array
+          minItems: 2
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/Citation' }
+          description: 引用至少两条本房已播原话。分歧须来自不同嘉宾。所有来源的 seq 均早于本洞察。
+        seq: { $ref: '#/components/schemas/Seq', description: 本房 insight.published 的事件序号。 }
+    Snapshot:
+      type: object
+      additionalProperties: false
+      required: [roomId, topic, expertCount, stepLimit, state, startSeq, failure, summary, guests, speeches, insights, cursor]
+      properties:
+        roomId: { $ref: '#/components/schemas/Id' }
+        topic: { $ref: '#/components/schemas/Topic' }
+        expertCount: { $ref: '#/components/schemas/ExpertCount' }
+        stepLimit: { $ref: '#/components/schemas/StepLimit' }
+        state: { $ref: '#/components/schemas/RoomState' }
+        startSeq:
+          description: 首次开播事件的序号。尚未开播为 null。
+          oneOf: [{ $ref: '#/components/schemas/Seq' }, { type: 'null' }]
+        failure:
+          oneOf: [{ $ref: '#/components/schemas/Failure' }, { type: 'null' }]
+        summary:
+          oneOf: [{ $ref: '#/components/schemas/Text' }, { type: 'null' }]
+          description: 结束时发布的自然语言总结。
+        guests:
+          oneOf:
+            - { type: array, maxItems: 0 }
+            - { $ref: '#/components/schemas/Roster' }
+        speeches: { type: array, items: { $ref: '#/components/schemas/Speech' } }
+        insights: { type: array, items: { $ref: '#/components/schemas/Insight' } }
+        cursor: { $ref: '#/components/schemas/Cursor', description: 此投影对应的最后一个本房事件序号。 }
+      allOf:
+        - if: { properties: { state: { const: ended } } }
+          then: { properties: { summary: { type: string } } }
+          else: { properties: { summary: { type: 'null' } } }
+        - if: { properties: { state: { const: failed } } }
+          then: { properties: { failure: { type: object } } }
+          else: { properties: { failure: { type: 'null' } } }
+        - if:
+            anyOf:
+              - { properties: { state: { enum: [live, ended] } } }
+              - properties:
+                  failure: { type: object, properties: { stage: { const: live } } }
+          then: { properties: { startSeq: { type: integer } } }
+          else: { properties: { startSeq: { type: 'null' }, speeches: { maxItems: 0 }, insights: { maxItems: 0 } } }
+        - if:
+            anyOf:
+              - { properties: { state: { const: awaiting_confirmation } } }
+              - { properties: { startSeq: { type: integer } } }
+          then: { properties: { guests: { $ref: '#/components/schemas/Roster' } } }
+          else: { properties: { guests: { maxItems: 0 } } }
+    ApiError:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code: { type: string, enum: [INVALID_INPUT, INVALID_STATE, UNAUTHORIZED, NOT_OWNER, ROOM_NOT_FOUND, INVALID_CURSOR, CURSOR_AHEAD, CURSOR_EXPIRED] }
+        message: { $ref: '#/components/schemas/Text' }
+        roomId: { $ref: '#/components/schemas/Id' }
+        state: { $ref: '#/components/schemas/RoomState' }
+    RoomStateData:
+      type: object
+      additionalProperties: false
+      required: [roomId, state]
+      description: draft（创建）、generating（含重试）、live（后端恢复直播）同时清除旧 failure。
+      properties:
+        roomId: { $ref: '#/components/schemas/Id' }
+        state: { type: string, enum: [draft, generating, live] }
+    RosterReadyData:
+      type: object
+      additionalProperties: false
+      required: [roomId, guests]
+      description: 替换完整阵容并将房间状态置为 awaiting_confirmation。
+      properties:
+        roomId: { $ref: '#/components/schemas/Id' }
+        guests: { $ref: '#/components/schemas/Roster' }
+    StartedData:
+      type: object
+      additionalProperties: false
+      required: [roomId, startSeq]
+      description: 首次确认，状态置为 live。startSeq 与本帧 id 相等。
+      properties:
+        roomId: { $ref: '#/components/schemas/Id' }
+        startSeq: { $ref: '#/components/schemas/Seq' }
+    GuestStateData:
+      type: object
+      additionalProperties: false
+      required: [roomId, guestId, state, focus]
+      description: 仅更新指定嘉宾的状态与公开关注点。举手（ready）不会增加实录条目。
+      properties:
+        roomId: { $ref: '#/components/schemas/Id' }
+        guestId: { $ref: '#/components/schemas/Id' }
+        state: { $ref: '#/components/schemas/GuestState' }
+        focus: { $ref: '#/components/schemas/Focus' }
+    SpeechPublishedData:
+      type: object
+      additionalProperties: false
+      required: [roomId, speech]
+      description: 追加一条正式发言。speech.seq 等于本帧 id。
+      properties:
+        roomId: { $ref: '#/components/schemas/Id' }
+        speech: { $ref: '#/components/schemas/Speech' }
+    InsightPublishedData:
+      type: object
+      additionalProperties: false
+      required: [roomId, insight]
+      description: 追加一条可溯源的洞察。insight.seq 等于本帧 id。
+      properties:
+        roomId: { $ref: '#/components/schemas/Id' }
+        insight: { $ref: '#/components/schemas/Insight' }
+    EndedData:
+      type: object
+      additionalProperties: false
+      required: [roomId, summary]
+      description: 保存公开总结并将房间状态置为 ended。
+      properties:
+        roomId: { $ref: '#/components/schemas/Id' }
+        summary: { $ref: '#/components/schemas/Text' }
+    FailedData:
+      type: object
+      additionalProperties: false
+      required: [roomId, failure]
+      description: 状态置为 failed，保存公开失败阶段与说明，保留已播内容及 startSeq。
+      properties:
+        roomId: { $ref: '#/components/schemas/Id' }
+        failure: { $ref: '#/components/schemas/Failure' }
+  examples:
+    RoomASnapshot:
+      summary: A 场观众刷新，点开分歧即可回到林岚与周衡各自的原话
+      value:
+        roomId: room-a
+        topic: 周末客服是否应该延长人工服务时间？
+        expertCount: 4
+        stepLimit: 6
+        state: live
+        startSeq: 4
+        failure: null
+        summary: null
+        cursor: 13
+        guests:
+          - { guestId: a-host, role: host, name: 许宁, title: 圆桌主持人, stance: 请各方说明判断依据。, color: '#395974', state: idle, focus: null }
+          - { guestId: a-ops, role: expert, name: 林岚, title: 客服运营主管, stance: 愿意用短期试行观察晚间需求。, color: '#1C7257', state: finished, focus: null }
+          - { guestId: a-finance, role: expert, name: 周衡, title: 财务经理, stance: 先核算周末延时的排班成本。, color: '#924638', state: finished, focus: null }
+          - { guestId: a-cx, role: expert, name: 唐欣, title: 客户体验研究员, stance: 先找出晚间等待最久的工单类型。, color: '#664F97', state: idle, focus: null }
+          - { guestId: a-schedule, role: expert, name: 陈舟, title: 排班主管, stance: 试行前需要确定谁来接晚班。, color: '#80601B', state: idle, focus: null }
+        speeches:
+          - speechId: a-s1
+            guestId: a-ops
+            text: 我建议把周六人工客服延长到晚上八点，先试两周。
+            seq: 7
+          - speechId: a-s2
+            guestId: a-finance
+            text: 我主张周六仍在六点结束，先核算延时两小时的排班成本。
+            seq: 11
+        insights:
+          - insightId: a-i1
+            kind: disagreement
+            text: 周六人工服务应先试行延长到八点，还是维持六点结束并先核算排班成本，运营与财务意见不同。
+            citations: [{ speechId: a-s1 }, { speechId: a-s2 }]
+            seq: 13
+    RoomBSnapshot:
+      summary: 同时直播的 B 场使用同一议题，有独立的阵容、发言与游标
+      value:
+        roomId: room-b
+        topic: 周末客服是否应该延长人工服务时间？
+        expertCount: 2
+        stepLimit: 3
+        state: live
+        startSeq: 4
+        failure: null
+        summary: null
+        cursor: 7
+        guests:
+          - { guestId: b-host, role: host, name: 卢柏, title: 圆桌主持人, stance: 请两位先界定需要当晚解决的问题。, color: '#4C526E', state: idle, focus: null }
+          - { guestId: b-agent, role: expert, name: 徐蕾, title: 一线客服, stance: 希望先安排紧急工单的晚间值守。, color: '#346D54', state: speaking, focus: 等到周一会耽误哪些客户？ }
+          - { guestId: b-product, role: expert, name: 蒋锐, title: 服务产品经理, stance: 希望先按工单类型统计晚间需求。, color: '#8B452E', state: idle, focus: null }
+        speeches:
+          - { speechId: b-s1, guestId: b-agent, text: 我想先让晚班接紧急工单，其他咨询可以预约次日回电。, seq: 7 }
+        insights: []
+    AfterSnapshotStream:
+      summary: A 场快照游标为 13，首次订阅 ?after=13 收到结束总结
+      value: |+
+        id: 14
+        event: room.ended
+        data: {"roomId":"room-a","summary":"运营建议试行两周，财务希望先核算两小时晚班的成本。双方尚未商定开始日期。"}
+
+    ReconnectStream:
+      summary: A 场旧连接携带 Last-Event-ID 9，补收 10 至 14
+      description: 原 URL 即使仍为 ?after=4，也须从服务端持久日志的第 10 条开始。
+      value: |+
+        id: 10
+        event: guest.state
+        data: {"roomId":"room-a","guestId":"a-finance","state":"speaking","focus":"延时两小时的排班成本"}
+
+        id: 11
+        event: speech.published
+        data: {"roomId":"room-a","speech":{"speechId":"a-s2","guestId":"a-finance","text":"我主张周六仍在六点结束，先核算延时两小时的排班成本。","seq":11}}
+
+        id: 12
+        event: guest.state
+        data: {"roomId":"room-a","guestId":"a-finance","state":"finished","focus":null}
+
+        id: 13
+        event: insight.published
+        data: {"roomId":"room-a","insight":{"insightId":"a-i1","kind":"disagreement","text":"周六人工服务应先试行延长到八点，还是维持六点结束并先核算排班成本，运营与财务意见不同。","citations":[{"speechId":"a-s1"},{"speechId":"a-s2"}],"seq":13}}
+
+        id: 14
+        event: room.ended
+        data: {"roomId":"room-a","summary":"运营建议试行两周，财务希望先核算两小时晚班的成本。双方尚未商定开始日期。"}
+
+...
