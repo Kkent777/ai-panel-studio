@@ -65,12 +65,17 @@ VITE_API_BASE_URL=http://127.0.0.1:3001 pnpm --dir frontend dev
 - **洞察与总结。** 发布共识或分歧需要本房至少两位嘉宾已播出的立场。主持人单纯追问不能代表其中一方。收尾只取本房已发布且通过检查的洞察或已播原话。程序检查引用的房间、发言者和部分句式，两位嘉宾是否在相同条件下表达同一主张或相反主张，仍需人工逐句核对。[阶段 07 内容回归与边界](docs/stage-07.md)
 - **运行范围。** 开发服务绑定本机回环地址。前端只运行固定样例时，自拟题保存在当前浏览器会话的草稿中。Gemini 路径需要可用的后端凭据和上游连接。[架构、信任边界与资源预算](docs/design.md#信任边界与资源预算)
 
-复跑浏览器检查时，先在本机安装 Playwright Chromium。已有 Chrome 也可用 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` 指向其可执行文件。以下两条测试命令会分别启动独立前端，请确保样例测试的 5274、动态测试的 5187 和 3187 端口空闲。动态测试使用临时 SQLite 和模型替身，无需配置 Key。
+复跑浏览器检查时，先在本机安装 Playwright Chromium。已有 Chrome 也可用 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` 指向其可执行文件。以下浏览器用例会启动独立前端，请确保样例端口 5274、动态端口 5187/3187 和逐帧测试端口 5193/3193 空闲。动态测试使用临时 SQLite 和模型替身。
 
 ```sh
+pnpm --dir backend typecheck
+pnpm --dir backend test
+pnpm --dir frontend build
+pnpm --dir frontend test:events
 pnpm --dir frontend exec playwright install chromium
 CI=1 PLAYWRIGHT_TEST_PORT=5274 pnpm --dir frontend exec playwright test -g '用键盘追溯分歧双方'
 pnpm --dir frontend exec playwright test --config playwright.live.config.ts
+pnpm --dir frontend exec playwright test --config playwright.occupation.config.ts
 ```
 
 ## 从空库复跑
