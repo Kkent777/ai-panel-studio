@@ -14,10 +14,12 @@ import {
   UsersRound,
 } from 'lucide-react'
 import type { Snapshot } from './discussion'
+import type { GuestCue } from './guestPresentation'
 import './studio.css'
 
 type StudioProps = {
   snapshot: Snapshot
+  guestCue?: GuestCue
   controls: ReactNode
 }
 type Guest = Snapshot['guests'][number]
@@ -92,7 +94,7 @@ function PanelHeading({ pane, count }: { pane: Pane; count: number }) {
   )
 }
 
-function StudioRoom({ snapshot, controls }: StudioProps) {
+function StudioRoom({ snapshot, controls, guestCue }: StudioProps) {
   const [pane, setPane] = useState<Pane>('transcript')
   const [review, setReview] = useState<Review | null>(null)
   const [jump, setJump] = useState<Jump | null>(null)
@@ -230,7 +232,12 @@ function StudioRoom({ snapshot, controls }: StudioProps) {
             aria-label="嘉宾资料"
           >
             {guests.map((guest) => (
-              <GuestCard key={guest.guestId} guest={guest} />
+              <GuestCard
+                key={guest.guestId}
+                guest={guestCue?.guestId === guest.guestId
+                  ? { ...guest, state: guestCue.state, focus: guestCue.focus }
+                  : guest}
+              />
             ))}
             {!guests.length && <p className="studio-empty">嘉宾阵容正在准备。</p>}
           </div>

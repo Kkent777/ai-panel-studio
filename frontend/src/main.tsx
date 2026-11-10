@@ -6,6 +6,7 @@ import { makeReplay, joinedReplay, sampleRooms, type SampleRoom } from './sample
 import { Composer, Confirmation, Header, Lobby, roomPath, type RoomCard } from './lobby'
 import { apiBase, apiRoom, ownerPost, RemoteRoom, request } from './remote'
 import Studio from './Studio'
+import { guestStateDwellMs } from './guestPresentation'
 import './base.css'
 
 const STORE = 'roundtable:rooms:v1'
@@ -68,7 +69,7 @@ function SampleStudio({ sample, id, joined }: { sample: SampleRoom; id: string; 
   }, [key, id, position, done])
   useEffect(() => {
     if (!playing || done) return
-    const timer = window.setInterval(next, 1050)
+    const timer = window.setInterval(next, guestStateDwellMs)
     return () => clearInterval(timer)
   }, [playing, done, next])
   useEffect(() => {

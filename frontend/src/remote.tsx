@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { applyEvent, isNarrative, validSources, type RoomEvent, type Snapshot } from './discussion'
 import { Confirmation, roomPath, type RoomCard } from './lobby'
 import Studio from './Studio'
+import { useGuestPresentation } from './guestPresentation'
 
 export const apiBase = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '')
 export async function request<T>(path: string, options?: RequestInit): Promise<T> {
@@ -36,6 +37,7 @@ const names: RoomEvent['event'][] = [
 
 export function RemoteRoom({ id, view, card }: { id: string; view: 'studio' | 'confirm'; card?: RoomCard }) {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null)
+  const { active: guestCue, present, clear } = useGuestPresentation()
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
   const [busy, setBusy] = useState(false)
@@ -43,27 +45,51 @@ export function RemoteRoom({ id, view, card }: { id: string; view: 'studio' | 'c
     let active = true
     let stream: EventSource | undefined
     let repairs = 0
+    document.addEventListener('visibilitychange', clear)
+    async function readSnapshot() {
+      const room = await request<Snapshot>(apiRoom(id) + '/snapshot')
+      if (room.roomId !== id) throw new Error('快照与所选房间不符，请重试。')
+      if (
+        !room.insights.every(insight => validSources(room, insight)) ||
+        (room.summary !== null && !isNarrative(room.summary))
+      ) {
+        throw new Error('本场快照的引用或总结未通过校验，请重新连接。')
+      }
+      return room
+    }
     async function connect() {
       stream?.close()
+      clear()
       try {
-        let current = await request<Snapshot>(apiRoom(id) + '/snapshot')
+        let current = await readSnapshot()
         if (!active) return
-        if (current.roomId !== id) throw new Error('快照与所选房间不符，请重试。')
-        if (
-          !current.insights.every((i) => validSources(current, i)) ||
-          (current.summary !== null && !isNarrative(current.summary))
-        ) {
-          throw new Error('本场快照的引用或总结未通过校验，请重新连接。')
-        }
         setSnapshot(current)
         setError('')
         if (current.state === 'ended') return
         const source = new EventSource(apiBase + apiRoom(id) + '/events?after=' + current.cursor)
         stream = source
+        let presentAfter = current.cursor
+        let connection = 0
+        let turn = current.cursor
+        // During native reconnect, display the fresh snapshot while the reducer catches up
+        // via Last-Event-ID. Only subsequent live guest events enter the card's timer.
+        source.onopen = async () => {
+          if (!connection || source !== stream) return
+          const generation = connection
+          try {
+            const head = await readSnapshot()
+            if (!active || source !== stream || connection !== generation) return
+            presentAfter = head.cursor
+            setSnapshot(current.cursor >= head.cursor ? current : head)
+          } catch {
+            if (active && source === stream && connection === generation) repair()
+          }
+        }
         function repair() {
           if (!active || source !== stream) return
           source.close()
           stream = undefined
+          clear()
           if (++repairs <= 2) void connect()
           else setError('直播连接中断，请重新连接。')
         }
@@ -89,8 +115,14 @@ export function RemoteRoom({ id, view, card }: { id: string; view: 'studio' | 'c
                 return
               }
               current = next
-              setSnapshot(next)
+              if (seq >= presentAfter || next.state === 'ended') setSnapshot(next)
               repairs = 0
+              if (view === 'studio' && frame.event === 'guest.state' && seq > presentAfter && !document.hidden) {
+                const { guestId, state, focus } = frame.data
+                if (state === 'ready') turn = seq
+                if (state === 'ready' || state === 'speaking') present({ guestId, state, focus, turn })
+              }
+              if (frame.event === 'room.failed') clear()
               if (next.state === 'ended') {
                 source.close()
                 stream = undefined
@@ -100,6 +132,10 @@ export function RemoteRoom({ id, view, card }: { id: string; view: 'studio' | 'c
             }
           })
         source.onerror = () => {
+          if (!active || source !== stream) return
+          connection++
+          presentAfter = Infinity
+          clear()
           if (source.readyState === EventSource.CLOSED) repair()
         }
       } catch (e) {
@@ -109,9 +145,10 @@ export function RemoteRoom({ id, view, card }: { id: string; view: 'studio' | 'c
     void connect()
     return () => {
       active = false
+      document.removeEventListener('visibilitychange', clear)
       stream?.close()
     }
-  }, [id, attempt])
+  }, [id, view, attempt, clear, present])
 
   async function command(kind: 'start' | 'roster') {
     if (busy) return
@@ -165,6 +202,7 @@ export function RemoteRoom({ id, view, card }: { id: string; view: 'studio' | 'c
   return (
     <Studio
       snapshot={snapshot}
+      guestCue={guestCue}
       controls={
         error ? (
           <button className="button plain" onClick={() => setAttempt((a) => a + 1)}>

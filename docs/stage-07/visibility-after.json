@@ -1,0 +1,68 @@
+{
+  "received": [
+    {
+      "state": "ready",
+      "focus": "补充已有发言"
+    },
+    {
+      "state": "speaking",
+      "focus": "补充已有发言"
+    },
+    {
+      "state": "finished",
+      "focus": "补充已有发言"
+    }
+  ],
+  "ready": {
+    "frames": 92,
+    "continuousMs": 1517
+  },
+  "speaking": {
+    "frames": 91,
+    "continuousMs": 1500
+  },
+  "firstSpeechFrameState": "准备发言",
+  "firstInsightFrameState": "准备发言",
+  "retainedKeyboardFocus": true,
+  "finalTurn": {
+    "ready": {
+      "frames": 91,
+      "continuousMs": 1500
+    },
+    "speaking": {
+      "frames": 91,
+      "continuousMs": 1500
+    },
+    "firstSummaryFrameState": "准备发言"
+  },
+  "afterRefresh": "已发言",
+  "afterSwitch": "已发言",
+  "afterReconnect": [
+    "已发言"
+  ],
+  "reconnectCursor": 29,
+  "replayed": [
+    30,
+    31,
+    32,
+    33,
+    34
+  ],
+  "orderedTranscript": [
+    "深夜这一班车该怎样安排？",
+    "我支持随到随走，末班车也可以看乘客上车情况发车。",
+    "整点发车，夜班交接的人才能估算等多久。",
+    "如果末班只等三分钟，交班的人常常赶不上。",
+    "可以先从十一点那班的记录查起。",
+    "车队能每天记下最后一名乘客的上车时间。",
+    "我想比较延迟发车后还剩几位值班人员没上车。"
+  ],
+  "modelCalls": {
+    "roster": 1,
+    "opening": 1,
+    "discussion": 6,
+    "summary": 1
+  },
+  "speechAfterReadyMs": 0,
+  "insightAfterReadyMs": 0
+}
