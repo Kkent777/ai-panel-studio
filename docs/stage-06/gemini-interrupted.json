@@ -1,0 +1,116 @@
+{
+  "model": "gemini-3.5-flash-lite",
+  "counts": {
+    "roster": {
+      "normal": 1,
+      "retries": 0
+    },
+    "opening": {
+      "normal": 1,
+      "retries": 1
+    },
+    "discussion": {
+      "normal": 3,
+      "retries": 3
+    },
+    "summary": {
+      "normal": 0,
+      "retries": 0
+    }
+  },
+  "attempts": [
+    {
+      "phase": "roster",
+      "retry": 0,
+      "outcome": "success"
+    },
+    {
+      "phase": "opening",
+      "retry": 0,
+      "outcome": "waiting"
+    },
+    {
+      "phase": "opening",
+      "retry": 1,
+      "outcome": "success"
+    },
+    {
+      "phase": "discussion",
+      "retry": 0,
+      "outcome": "waiting"
+    },
+    {
+      "phase": "discussion",
+      "retry": 1,
+      "outcome": "success"
+    },
+    {
+      "phase": "discussion",
+      "retry": 0,
+      "outcome": "waiting"
+    },
+    {
+      "phase": "discussion",
+      "retry": 1,
+      "outcome": "waiting"
+    },
+    {
+      "phase": "discussion",
+      "retry": 2,
+      "outcome": "success"
+    },
+    {
+      "phase": "discussion",
+      "retry": 0,
+      "outcome": "failed"
+    }
+  ],
+  "roomId": "1eb67fb7-57db-4d9f-9611-04a2905c417d",
+  "topic": "县文化馆未来四周的周三晚上只有一间排练室。应该把四晚固定给一支剧团，还是每周重新抽签分配？每晚只能选一种办法。",
+  "expertCount": 2,
+  "stepLimit": 6,
+  "state": "failed",
+  "guests": [
+    {
+      "guestId": "host-01",
+      "name": "林海",
+      "role": "host",
+      "title": "文化馆馆长",
+      "occupation": "行政管理者"
+    },
+    {
+      "guestId": "expert-01",
+      "name": "张文远",
+      "role": "expert",
+      "title": "资深戏剧导演",
+      "occupation": "话剧导演"
+    },
+    {
+      "guestId": "expert-02",
+      "name": "王秀兰",
+      "role": "expert",
+      "title": "民间文艺协会理事",
+      "occupation": "群众文化研究员"
+    }
+  ],
+  "speeches": [
+    {
+      "speechId": "0bd82abe-2745-4528-a1ad-61438d81220c",
+      "guestId": "host-01",
+      "text": "欢迎各位来到本期圆桌。关于县文化馆未来四周仅剩的一间排练室，到底是固定给一支剧团以便出精品，还是每周抽签保证公平，张导演您觉得哪种方式更能兼顾艺术产出与资源利用率？",
+      "seq": 7
+    },
+    {
+      "speechId": "3d746e86-8afb-4ba0-9cf7-d1603009a98a",
+      "guestId": "expert-01",
+      "text": "我认为固定给一支剧团更好，四周时间刚好够排出一台成熟剧目。",
+      "seq": 13
+    }
+  ],
+  "insights": [],
+  "summary": null,
+  "failure": {
+    "stage": "live",
+    "message": "本场讨论已中断，已播原话可继续查看。"
+  }
+}
