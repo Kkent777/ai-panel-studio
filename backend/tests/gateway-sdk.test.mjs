@@ -203,3 +203,65 @@ it.each(['c02', 'S99', 'other-room-id'])('SDK 替代响应伪造引文 %s 时拒
   const transcript = [{ speechId: 'a', guestId: 'g1' }, { speechId: 'b', guestId: 'g2' }];
   await expect(model.discuss({ roomId: 'A', transcript, insights: [] })).rejects.toMatchObject({ code: 'MODEL_OUTPUT' });
 });
+
+const collectionTopic = '维修单应该上门取件，还是快递寄送？';
+const collectionLines = ['我选择上门取件。', '我选择快递寄送。'];
+
+it('由 Gemini 自愿选择的公开话语与它自己的理由在正常发布路径播出，各步仍只请求一次', async () => {
+  const { db, room, addSpeech } = get();
+  const roomId = room({ topic: collectionTopic });
+  addSpeech(roomId, { id: 'opening', speakerId: 'host', text: collectionTopic });
+  const said = ['因为值班员可以直接核对单号。', '因为远程客户能节省路程。'];
+  const schemas = [];
+  const model = createGeminiModel({ apiKey: 'test-only', fetchImpl: async (_, init) => {
+    const body = JSON.parse(init.body);
+    const turn = schemas.push(body.generationConfig.responseJsonSchema.properties.candidates.items) - 1;
+    const input = JSON.parse(body.contents[0].parts[0].text);
+    return generated({ candidates: [{ id: 'choice-' + turn, speakerId: ['manager', 'engineer'][turn],
+      intent: 'supplement', replyTo: input.transcript.at(-1).speechId, choiceLine: collectionLines[turn], text: said[turn] }],
+    hostFollowUp: null, insights: [] });
+  } });
+  const { runDiscussionRound } = await import('../round.mjs');
+  await runDiscussionRound(db, model, roomId);
+  await runDiscussionRound(db, model, roomId);
+  expect(schemas).toHaveLength(2);
+  for (const schema of schemas) {
+    expect(schema.required).toContain('choiceLine');
+    expect(schema.properties.choiceLine.anyOf).toEqual([{ type: 'string', enum: collectionLines }, { type: 'null' }]);
+  }
+  const { readSnapshot } = await import('../store.mjs');
+  const final = readSnapshot(db, roomId);
+  expect(final.speeches.slice(1).map(s => s.text)).toEqual(said.map((body, i) => collectionLines[i] + body));
+  expect(final.speeches.some(s => Object.hasOwn(s, 'choiceLine'))).toBe(false);
+  expect(final.insights[0]?.citations).toEqual(final.speeches.slice(1).map(({ speechId }) => ({ speechId })));
+});
+
+it.each([
+  ['放弃选边', null, '我还需要核对路线。', '', 'supplement'],
+  ['沉默', collectionLines[0], '', '', 'silent'],
+  ['上次已亲口选择', collectionLines[0], '因为路线变短了。', '我选择快递寄送。票据还需核对。', 'supplement'],
+  ['曾用自己的措辞表态', collectionLines[0], '因为路线变短了。', '我支持快递寄送。', 'supplement'],
+  ['正文已有原话', collectionLines[0], '我选择上门取件。因为需要核对单号。', '', 'supplement'],
+  ['两句原文都保留', collectionLines[0], '因为需要核对订单。这一单已经预约。', '', 'supplement'],
+  ['空的理由', collectionLines[0], '因为。', '', 'supplement'],
+  ['理由选择另一方', collectionLines[0], '因为我支持快递寄送。', '', 'supplement'],
+  ['理由未声明因果', collectionLines[0], '我只在有人值班时同意。', '', 'supplement'],
+  ['合成后超过单条长度上限', collectionLines[0], '因为' + '甲'.repeat(1196) + '。', '', 'supplement'],
+])('%s：完整保留模型正文并移除仅在生成时使用的字段', async (_, choiceLine, text, earlier, intent) => {
+  const model = createGeminiModel({ apiKey: 'test-only', fetchImpl: async () => generated({
+    candidates: [{ id: 'c', speakerId: 'manager', intent, replyTo: null, text, choiceLine }],
+    hostFollowUp: null, insights: [],
+  }) });
+  const transcript = earlier ? [{ speechId: 'a', guestId: 'manager', text: earlier }] : [];
+  const out = await model.discuss({ roomId: 'A', topic: collectionTopic, transcript, insights: [] });
+  expect(out.candidates[0]).toEqual({ id: 'c', speakerId: 'manager', intent, replyTo: null, text });
+});
+
+it('超出本房候选公开原话的枚举值会被拒绝', async () => {
+  const model = createGeminiModel({ apiKey: 'test-only', fetchImpl: async () => generated({
+    candidates: [{ id: 'c', speakerId: 'manager', intent: 'jump_in', replyTo: null,
+      choiceLine: '我选择延期送修。', text: '因为这项账单需要核对。' }],
+    hostFollowUp: null, insights: [],
+  }) });
+  await expect(model.discuss({ roomId: 'A', topic: collectionTopic })).rejects.toMatchObject({ code: 'MODEL_OUTPUT' });
+});

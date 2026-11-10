@@ -55,6 +55,16 @@ function givesReason(clause) {
 
 export function publicChoice(text, options) {
   if (options.length !== 2 || qualified.test(text) || compatible.test(text)) return;
+  // An independently spoken choice can be followed by one causal sentence.
+  // Commas inside the explanation don't create additional votes.
+  const explained = text.trim().match(/^(我选择(.+?))。因为([^。！？!?；;]+)。?$/u);
+  if (explained) {
+    const [, quote, action, reason] = explained;
+    const index = options.indexOf(action);
+    if (index < 0 || /假设|假定|引用|复述|举例|例句|反话|玩笑|转述|并非|其实|实际|改变主意|改选|撤回|收回|取决于|只要|只限|仅限|必须|要是|才能|不过|然而|支持|选择|赞成|反对|同意|主张/u.test(reason)
+      || reason.includes(options[1 - index])) return;
+    return { index, action, quote };
+  }
   const clauses = text.trim().split(/[，,。！!；;]/u).map(clause => clause.trim()).filter(Boolean);
   let choice;
   for (const clause of clauses) {

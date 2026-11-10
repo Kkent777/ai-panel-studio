@@ -39,6 +39,7 @@ try {
   };
   let lastStatus;
   let confirmed = false;
+  const seenDuringDiscussion = new Set();
   const deadline = Date.now() + 20 * 60_000;
   let room = await snapshot();
   for (;;) {
@@ -46,6 +47,13 @@ try {
     if (status !== lastStatus) console.log('ROOM', roomId, status);
     lastStatus = status;
     if (room.state === 'ended' || room.state === 'failed') break;
+    if (room.state === 'live') {
+      for (const item of room.insights.filter(item => item.kind === 'disagreement' && !item.withdrawnBy)) {
+        if (seenDuringDiscussion.has(item.insightId)) continue;
+        await page.locator('article[data-kind="disagreement"]').getByText(item.text, { exact: true }).waitFor();
+        seenDuringDiscussion.add(item.insightId);
+      }
+    }
     if (!existingRoom && !confirmed && room.state === 'awaiting_confirmation') {
       await page.getByRole('button', { name: '确认开播', exact: true }).click();
       await page.waitForURL(/#\/studio\//);
@@ -55,10 +63,25 @@ try {
     await delay(500);
     room = await snapshot();
   }
+  const verifiedCitations = [];
   if (room.state === 'ended') {
     await page.getByText(room.summary, { exact: true }).waitFor();
     await page.reload();
     await page.getByText(room.summary, { exact: true }).waitFor();
+    for (const insight of room.insights.filter(item => item.kind === 'disagreement' && !item.withdrawnBy)) {
+      const card = page.locator('article[data-kind="disagreement"]').filter({ has: page.getByText(insight.text, { exact: true }) });
+      for (const { speechId } of insight.citations) {
+        const speech = room.speeches.find(item => item.speechId === speechId);
+        assert.ok(speech && speech.seq < insight.seq, 'Citation must precede its published insight');
+        const target = 'speech-' + speechId;
+        const button = card.locator(`button[aria-controls="${target}"]`);
+        await button.press('Enter');
+        const focused = page.locator('article:focus');
+        await focused.getByText(speech.text, { exact: true }).waitFor();
+        assert.equal(await focused.getAttribute('id'), target);
+        verifiedCitations.push({ insightId: insight.insightId, speechId });
+      }
+    }
   }
   const db = openDatabase(filename, { readOnly: true });
   try {
@@ -93,7 +116,8 @@ try {
       completedSteps: progress.completedSteps, cursor: room.cursor, eventCounts,
       summaryReadAfterRefresh: room.state === 'ended', roomId, topic: room.topic, expertCount: room.expertCount, stepLimit: room.stepLimit, state: room.state,
       guests: room.guests.map(({guestId, name, role, title, occupation}) => ({guestId, name, role, title, occupation})),
-      speeches: room.speeches, insights: room.insights, insightHistory, summary: room.summary, failure: room.failure };
+      speeches: room.speeches, insights: room.insights, insightHistory, liveDisagreementsSeen: [...seenDuringDiscussion],
+      verifiedCitations, summary: room.summary, failure: room.failure };
     writeFileSync(join(directory, 'gemini-room.json'), JSON.stringify(artifact, null, 2) + '\n', { mode: 0o600 });
     console.log(JSON.stringify({ roomId, state: room.state, counts }));
   } finally { db.close(); }
