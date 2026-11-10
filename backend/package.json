@@ -1,0 +1,9 @@
+{
+  "name": "roundtable-engine",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": { "test": "vitest run" },
+  "devDependencies": { "vitest": "4.0.18" },
+  "packageManager": "pnpm@11.25.0"
+}

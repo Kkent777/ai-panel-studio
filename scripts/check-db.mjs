@@ -6,6 +6,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { initializeSchema, openDatabase } from '../db/connection.mjs';
 
+import { appendInsight } from '../backend/insights.mjs';
+import { cursor, emit, publishSpeech, readSnapshot, replayEvents, transaction } from '../backend/store.mjs';
+
 const args = process.argv.slice(2);
 if (args.length && (args.length !== 2 || args[0] !== '--snapshot-out' || !args[1])) {
   throw new Error('Usage: node scripts/check-db.mjs [--snapshot-out FILE]');
@@ -20,31 +23,6 @@ const bWords = [
   '我们在周日上午积压的工单最多，我建议把这段时间作为试点。',
   '周日上午排班尚有空缺，我建议先从预约回拨开始。',
 ];
-
-function transaction(db, begin, action) {
-  db.exec(begin);
-  try {
-    const result = action();
-    db.exec('COMMIT');
-    return result;
-  } catch (error) {
-    db.exec('ROLLBACK');
-    throw error;
-  }
-}
-
-function cursor(db, roomId) {
-  return db.prepare('SELECT COALESCE(MAX(seq), 0) AS n FROM events WHERE room_id = ?')
-    .get(roomId).n;
-}
-
-function emit(db, roomId, type, fields) {
-  assert.ok(db.isTransaction, 'allocate sequence under the write transaction');
-  const seq = cursor(db, roomId) + 1;
-  db.prepare('INSERT INTO events(room_id, seq, type, payload_json) VALUES(?, ?, ?, ?)')
-    .run(roomId, seq, type, JSON.stringify({ roomId, ...fields }));
-  return seq;
-}
 
 function createRoom(db, roomId) {
   const digest = createHash('sha256').update(randomBytes(32)).digest('hex');
@@ -97,29 +75,12 @@ function setGuestState(db, roomId, guestId, state, focus) {
   emit(db, roomId, 'guest.state', { guestId, state, focus });
 }
 
-function publishSpeech(db, roomId, speechId, guestId, text) {
-  const seq = cursor(db, roomId) + 1;
-  db.prepare('INSERT INTO published_speeches(room_id, id, guest_id, text, seq) VALUES(?, ?, ?, ?, ?)')
-    .run(roomId, speechId, guestId, text, seq);
-  emit(db, roomId, 'speech.published', { speech: { speechId, guestId, text, seq } });
-}
-
 function publishDisagreement(db, roomId, insightId, text, speechIds) {
-  const seq = cursor(db, roomId) + 1;
-  db.prepare('INSERT INTO insights(room_id, id, kind, text, seq) VALUES(?, ?, ?, ?, ?)')
-    .run(roomId, insightId, 'disagreement', text, seq);
-  const cite = db.prepare('INSERT INTO citations(room_id, insight_id, speech_id, position) VALUES(?, ?, ?, ?)');
-  speechIds.forEach((speechId, index) => cite.run(roomId, insightId, speechId, index + 1));
-  const supporters = db.prepare(`SELECT COUNT(DISTINCT s.guest_id) AS n FROM citations c
-      JOIN published_speeches s ON s.room_id = c.room_id AND s.id = c.speech_id
-      WHERE c.room_id = ? AND c.insight_id = ? AND s.seq < ?`).get(roomId, insightId, seq);
-  assert.ok(supporters.n >= 2, 'disagreement requires earlier words from two different guests');
-  const citations = speechIds.map(speechId => ({ speechId }));
-  emit(db, roomId, 'insight.published', { insight: { insightId, kind: 'disagreement', text, citations, seq } });
+  appendInsight(db, roomId, { kind: 'disagreement', text, sourceIds: speechIds }, insightId);
 }
 
 function seed(db, roomId, words) {
-  transaction(db, 'BEGIN IMMEDIATE', () => {
+  transaction(db, () => {
     createRoom(db, roomId);
     assert.throws(() => startRoom(db, roomId), /requires awaiting_confirmation/);
     createRoster(db, roomId);
@@ -129,35 +90,13 @@ function seed(db, roomId, words) {
       const focus = index === 0 ? '服务时段' : '延时两小时的排班成本';
       setGuestState(db, roomId, guestId, 'ready', focus);
       setGuestState(db, roomId, guestId, 'speaking', focus);
-      publishSpeech(db, roomId, 'a-s' + (index + 1), guestId, words[index]);
+      publishSpeech(db, roomId, { id: 'a-s' + (index + 1), speakerId: guestId, text: words[index] });
       setGuestState(db, roomId, guestId, 'finished', null);
     }
     const disagreement = roomId === 'room-a'
       ? '周六人工服务应先试行延长到八点，还是维持六点结束并先核算排班成本，运营与财务意见不同。'
       : '周日上午是直接增加人工坐席，还是先用预约回拨验证需求？';
     publishDisagreement(db, roomId, 'a-i1', disagreement, ['a-s1', 'a-s2']);
-  });
-}
-
-// Run all reads inside one snapshot, including the high-water mark.
-function readSnapshot(db, roomId) {
-  return transaction(db, 'BEGIN', () => {
-    const room = db.prepare(`SELECT id AS roomId, topic, status AS state, expert_count AS expertCount,
-        step_limit AS stepLimit, summary, failure_phase, failure_message,
-        (SELECT seq FROM events WHERE room_id = rooms.id AND type = 'room.started') AS startSeq
-        FROM rooms WHERE id = ?`).get(roomId);
-    const { failure_phase, failure_message, ...publicRoom } = room;
-    publicRoom.failure = failure_phase ? { stage: failure_phase, message: failure_message } : null;
-    const guests = db.prepare(`SELECT id AS guestId, role, name, title, stance, color, state, focus
-        FROM guests WHERE room_id = ? ORDER BY role DESC, id`).all(roomId);
-    const speeches = db.prepare(`SELECT id AS speechId, guest_id AS guestId, text, seq
-        FROM published_speeches WHERE room_id = ? ORDER BY seq`).all(roomId);
-    const insights = db.prepare(`SELECT id AS insightId, kind, text, seq
-        FROM insights WHERE room_id = ? ORDER BY seq`).all(roomId);
-    const findCitations = db.prepare(`SELECT speech_id AS speechId FROM citations
-        WHERE room_id = ? AND insight_id = ? ORDER BY position`);
-    for (const insight of insights) insight.citations = findCitations.all(roomId, insight.insightId);
-    return { ...publicRoom, guests, speeches, insights, cursor: cursor(db, roomId) };
   });
 }
 
@@ -170,8 +109,8 @@ function resolveOriginals(snapshot) {
 }
 
 function checkConstraints(db) {
-  transaction(db, 'BEGIN IMMEDIATE', () => {
-    publishSpeech(db, 'room-b', 'b-only-s', 'a-ops', '我可以先收集回拨预约。');
+  transaction(db, () => {
+    publishSpeech(db, 'room-b', { id: 'b-only-s', speakerId: 'a-ops', text: '我可以先收集回拨预约。' });
     publishDisagreement(db, 'room-b', 'b-only-i', '现有人手能否接单？', ['b-only-s', 'a-s2']);
   });
   const insert = db.prepare('INSERT INTO citations(room_id, insight_id, speech_id, position) VALUES(?, ?, ?, 3)');
@@ -181,7 +120,7 @@ function checkConstraints(db) {
   assert.equal(db.prepare("SELECT count(*) AS n FROM citations WHERE room_id = 'room-a'").get().n, 2);
 
   // A candidate with no speech.published event can never become a persistent citation target.
-  assert.throws(() => transaction(db, 'BEGIN IMMEDIATE', () => {
+  assert.throws(() => transaction(db, () => {
     db.prepare("INSERT INTO published_speeches(room_id, id, guest_id, text, seq) VALUES('room-a', 'draft', 'a-ops', '候选', 1)").run();
     insert.run('room-a', 'a-i1', 'draft');
   }), /FOREIGN KEY constraint failed/);
@@ -242,14 +181,12 @@ try {
 
   const reopenedWriter = connect();
   const summary = '运营建议试行两周，财务希望先核算两小时晚班的成本。双方尚未商定开始日期。';
-  transaction(reopenedWriter, 'BEGIN IMMEDIATE', () => {
+  transaction(reopenedWriter, () => {
     reopenedWriter.prepare("UPDATE rooms SET status = 'ended', summary = ? WHERE id = ?").run(summary, 'room-a');
     emit(reopenedWriter, 'room-a', 'room.ended', { summary });
   });
-  const replay = viewerA.prepare(`SELECT seq, type, payload_json FROM events
-      WHERE room_id = ? AND seq > ? ORDER BY seq`).all('room-a', first.cursor);
-  assert.deepEqual(replay.map(row => [row.seq, row.type, JSON.parse(row.payload_json)]),
-    [[14, 'room.ended', { roomId: 'room-a', summary }]]);
+  const replay = replayEvents(viewerA, 'room-a', first.cursor);
+  assert.deepEqual(replay, [{ id: 14, event: 'room.ended', data: { roomId: 'room-a', summary } }]);
   const refreshed = readSnapshot(secondViewer, 'room-a');
   assert.equal(refreshed.state, 'ended');
   assert.equal(refreshed.summary, summary);
