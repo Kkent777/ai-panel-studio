@@ -59,9 +59,9 @@ WHERE s.room_id = ? AND s.id = ?;
 (cd frontend && pnpm exec playwright test --config playwright.live.config.ts)
 ```
 
-回归包含 03 的 2 项事件测试和三种宽度下的 12 项浏览器测试，另有上述自拟题的完整浏览器验收。OpenAPI 3.1 校验了 27 个媒体示例、6 帧 SSE 和从 SQLite 实际导出的快照。安装了 Chrome 的机器也可将 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` 指向可执行文件。
+本地后端 10 个测试文件共 58 项全部通过，后端类型检查通过。前端回归包含 03 的 2 项事件测试和三种宽度下的 12 项浏览器测试，另有上述自拟题的完整浏览器验收。OpenAPI 3.1 校验了 27 个媒体示例、6 帧 SSE 和从 SQLite 实际导出的快照。安装了 Chrome 的机器也可将 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` 指向可执行文件。
 
-本机未配置 `GEMINI_API_KEY`。已实际运行下列短场命令，结果为 `SKIP`，真实调用 0 次、重试 0 次。默认模型 `gemini-3.1-flash-lite` 在 Google 定价表中有免费层，实际项目可用性与真实提案质量待实测。指定已确认免费项目的后端 Key 后，同一命令会输出模型、各阶段正常调用数、重试数及本场结果。[Google 定价](https://ai.google.dev/gemini-api/docs/pricing?hl=en) · [真实短场入口](../backend/model-smoke.mjs)
+本机未配置 `GEMINI_API_KEY`。已实际运行下列短场命令，结果为 `SKIP`，真实调用 0 次、重试 0 次。默认模型 `gemini-3.1-flash-lite` 在 Google 定价表中有免费层，实际项目可用性与真实提案质量待实测。指定已确认免费项目的后端 Key 后，同一命令会输出模型、正常调用总数、重试总数及本场结果；单次调用日志可按阶段复核。[Google 定价](https://ai.google.dev/gemini-api/docs/pricing?hl=en) · [真实短场入口](../backend/model-smoke.mjs)
 
 ```sh
 cd backend
