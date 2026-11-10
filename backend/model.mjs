@@ -42,7 +42,9 @@ function composeChoice(candidate, options, lines, transcript) {
   if (!lines.includes(choiceLine)) {
     throw Object.assign(new Error('模型选择了本议题之外的公开原话。'), { code: 'MODEL_OUTPUT' });
   }
-  if (intent === 'silent' || typeof text !== 'string' || !text.startsWith('因为') || lines.some(line => text.includes(line))) return;
+  if (intent === 'silent' || typeof text !== 'string' || !/^因为[^\s。！？!?，,]/u.test(text) || lines.some(line => text.includes(line))) return;
+  const reasonChoice = publicChoice(text.slice(2), options);
+  if (reasonChoice && lines[reasonChoice.index] !== choiceLine) return;
   const alreadyChose = transcript.some(speech => speech.guestId === speakerId && typeof speech.text === 'string'
     && (lines.some(line => speech.text.startsWith(line)) || publicChoice(speech.text, options)));
   if (!alreadyChose && utterance.safeParse(choiceLine + text).success) candidate.text = choiceLine + text;
