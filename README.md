@@ -4,7 +4,7 @@
 
 ## 应聘材料
 
-[核心 Prompt 记录（01–07 原文、对应提交与追加纠偏）](submission/prompt-record.md) · [开发工作流说明（PDF）](submission/workflow.pdf)
+[核心 Prompt 记录（PDF 阅读版）](submission/prompt-record.pdf) · [Prompt 原文（Markdown）](submission/prompt-record.md) · [开发工作流说明（PDF）](submission/workflow.pdf)
 
 ## 技术分工
 
