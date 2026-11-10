@@ -25,6 +25,7 @@ jobs:
           python scripts/check-openapi.py --snapshot "$RUNNER_TEMP/snapshot.json"
           node scripts/check-seeds.mjs
           node scripts/check-editor.mjs
+          node scripts/check-stage06-review.mjs
       - name: Engine tests and types
         working-directory: backend
         run: |
@@ -40,3 +41,5 @@ jobs:
           pnpm exec playwright install --with-deps chromium
           pnpm test:e2e
           pnpm exec playwright test --config playwright.live.config.ts
+          pnpm exec playwright test --config playwright.occupation.config.ts
+          pnpm exec playwright test --config playwright.security.config.ts

@@ -25,7 +25,6 @@ function readSaved(): RoomCard[] {
 }
 const isSampleEnded = (id: string) => sessionStorage.getItem('roundtable:ended:' + id) === '1'
 const newId = () => 'local-' + crypto.randomUUID()
-const roles = (sample: SampleRoom) => Object.fromEntries(sample.guests.map((g) => [g.guestId, g.occupation]))
 function useRoute() {
   const [hash, setHash] = useState(location.hash)
   useEffect(() => {
@@ -104,7 +103,7 @@ function SampleStudio({ sample, id, joined }: { sample: SampleRoom; id: string; 
       )}
     </div>
   )
-  return <Studio snapshot={snapshot} occupations={roles(sample)} controls={controls} />
+  return <Studio snapshot={snapshot} controls={controls} />
 }
 
 function App() {
@@ -219,7 +218,6 @@ function App() {
         <Confirmation
           topic={card.topic}
           guests={sample.guests}
-          occupations={roles(sample)}
           notice="虚构样例阵容"
           state={card.id === sample.id ? 'awaiting_confirmation' : card.state}
           busy={false}

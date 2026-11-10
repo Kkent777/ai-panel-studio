@@ -5,10 +5,10 @@ const plainText = z.string().trim().min(1).max(1200).refine(value => !/^[{\[`]|[
 const utterance = plainText.refine(value =>
   value.split(/[。！？!?]+|\.(?=\s|$)/u).filter(part => part.trim()).length <= 2
 );
-const speech = z.strictObject({ id, speakerId: id, text: utterance });
+const speech = z.strictObject({ id, speakerId: id, text: utterance.describe('主持人用一至两句中文，针对已播内容提出具体追问。') });
 const candidate = z.strictObject({
   id, speakerId: id, intent: z.enum(['jump_in', 'supplement', 'rebut', 'silent']),
-  replyTo: id.nullable(), text: z.union([utterance, z.literal('')]),
+  replyTo: id.nullable(), text: z.union([utterance, z.literal('')]).describe('有发言时写一至两句中文，沉默时填写空字符串。'),
 }).refine(({ intent, text }) => intent === 'silent' ? text === '' : text.length > 0);
 
 const insight = z.strictObject({
@@ -22,17 +22,17 @@ const member = z.strictObject({
 
 export const proposalSchemas = {
   roster: z.array(member).min(1).max(7),
-  opening: speech,
+  opening: speech.extend({ text: utterance.describe('只写一句包含待决选择的中文问句，直接向专家提问，用问号收尾。') }),
   discussion: z.strictObject({ candidates: z.array(candidate).max(7), hostFollowUp: speech.nullable(), insights: z.array(insight).max(6) }),
   summary: plainText,
 };
 
 // Local validation remains stricter than the JSON Schema subset accepted by Gemini.
-export function geminiSchema(phase) {
+export function geminiSchema(phase, input) {
   const schema = z.toJSONSchema(proposalSchemas[phase], { io: 'input', target: 'draft-7' });
   function supported(shape) {
     const subset = {};
-    for (const key of ['type','enum','required','additionalProperties','minItems','maxItems']) {
+    for (const key of ['type','enum','required','additionalProperties','minItems','maxItems','description']) {
       if (key in shape) subset[key] = shape[key];
     }
     if ('const' in shape) subset.enum = [shape.const];
@@ -43,5 +43,48 @@ export function geminiSchema(phase) {
     if (shape.anyOf) subset.anyOf = shape.anyOf.map(supported);
     return subset;
   }
-  return supported(schema);
+  const wire = supported(schema);
+  if (phase === 'discussion') {
+    constrainSpeakers(wire.properties, input.guests ?? []);
+    constrainInsightSources(wire, input);
+  }
+  return wire;
+}
+
+function constrainSpeakers(fields, guests) {
+  const host = guests.find(guest => guest.role === 'host');
+  if (!host) return;
+  const followUp = fields.hostFollowUp.anyOf.find(shape => shape.type === 'object');
+  followUp.properties.speakerId.enum = [host.guestId];
+  fields.hostFollowUp = followUp;
+
+  const expertIds = guests.filter(guest => guest.role === 'expert').map(guest => guest.guestId);
+  fields.candidates.minItems = fields.candidates.maxItems = expertIds.length;
+  fields.candidates.description = '按以下专家 guestId 顺序每人填写一个候选，speakerId 对应本人。沉默也填写 silent：' + JSON.stringify(expertIds);
+}
+
+// A model can suggest which earlier words support a claim; it cannot mint published speech IDs.
+function constrainInsightSources(wire, { transcript = [], insights = [] }) {
+  const list = wire.properties.insights;
+  const fields = list.items.properties;
+  const visibleIds = new Set(transcript.map(speech => speech.speechId));
+  for (const insight of insights) {
+    for (const source of insight.citations) visibleIds.add(source.speechId);
+  }
+  // Compact request-local aliases constrain sources without expanding nested
+  // array bounds or repeating full UUIDs in Gemini's decoding grammar.
+  const canCite = insights.length > 0 || new Set(transcript.map(speech => speech.guestId)).size >= 2;
+  if (canCite) {
+    delete list.maxItems;
+    list.description = '最多 6 条有已播发言依据的要点。';
+    fields.sourceIds = { type: 'array', items: { type: 'string', enum: [...visibleIds] },
+      description: '选 2 至 12 个不同的已播发言编号，至少涵盖两名嘉宾。' };
+  } else {
+    list.maxItems = 0;
+  }
+  if (insights.length) {
+    fields.revisesId.description = '修订时填写已有要点的 insightId：' + JSON.stringify(insights.map(item => item.insightId));
+  } else {
+    delete fields.revisesId;
+  }
 }

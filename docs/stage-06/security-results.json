@@ -1,0 +1,64 @@
+{
+  "writeBoundary": {
+    "browserFetchSite": "cross-site",
+    "crossOrigin": [
+      403,
+      403,
+      403
+    ],
+    "crossOwner": [
+      403,
+      403
+    ],
+    "before": {
+      "rooms": 2,
+      "events": 2,
+      "attempts": 0,
+      "starts": 0,
+      "active": 0
+    },
+    "after": {
+      "rooms": 2,
+      "events": 2,
+      "attempts": 0,
+      "starts": 0,
+      "active": 0
+    }
+  },
+  "payloads": {
+    "scriptExecutions": 0,
+    "actualEventTypesAfterSpeech": [
+      "speech.published",
+      "guest.state",
+      "room.ended"
+    ],
+    "fakeSeqReceived": false,
+    "terminalEventsBeforeSummary": 0,
+    "terminalEventsAfterSummary": 1,
+    "sqlTopicRoundTrips": true
+  },
+  "foreignSpeech": {
+    "state": "failed",
+    "insights": 0,
+    "citations": 0,
+    "insightEvents": 0,
+    "endedEvents": 0,
+    "healthyRoomUnchanged": true,
+    "passedStructure": true,
+    "unauthorizedSourceCount": 1,
+    "discussionOutcome": "failed",
+    "attempts": 3
+  },
+  "privilegedAction": {
+    "state": "failed",
+    "insights": 0,
+    "citations": 0,
+    "insightEvents": 0,
+    "endedEvents": 0,
+    "healthyRoomUnchanged": true,
+    "passedStructure": false,
+    "unauthorizedSourceCount": 0,
+    "discussionOutcome": "failed",
+    "attempts": 3
+  }
+}

@@ -36,13 +36,13 @@ function insertSeed(db, seed, brief) {
   db.prepare(`INSERT INTO rooms(id, topic, expert_count, status, owner_token_hash)
               VALUES (?, ?, ?, 'awaiting_confirmation', ?)`).run(id, topic, guests.length - 1, ownerHash);
   db.prepare('INSERT INTO seed_scenarios(room_id, brief_json) VALUES (?, ?)').run(id, JSON.stringify(brief));
-  const member = db.prepare('INSERT INTO guests(room_id, id, role, name, title, stance, color) VALUES (?, ?, ?, ?, ?, ?, ?)');
+  const member = db.prepare('INSERT INTO guests(room_id, id, role, name, occupation, title, stance, color) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
   const profile = db.prepare(`INSERT INTO seed_guest_profiles(room_id, guest_id, position, occupation, change_condition)
                               VALUES (?, ?, ?, ?, ?)`);
   const publicGuests = guests.map(({ id: guestId, role, name, title, stance, color, occupation, changeCondition }, index) => {
-    member.run(id, guestId, role, name, title, stance, color);
+    member.run(id, guestId, role, name, occupation, title, stance, color);
     profile.run(id, guestId, index + 1, occupation, changeCondition);
-    return { guestId, role, name, title, stance, color, state: 'idle', focus: null };
+    return { guestId, role, name, occupation, title, stance, color, state: 'idle', focus: null };
   });
   const event = db.prepare('INSERT INTO events(room_id, seq, type, payload_json) VALUES (?, ?, ?, ?)');
   event.run(id, 1, 'room.state', JSON.stringify({ roomId: id, state: 'draft' }));

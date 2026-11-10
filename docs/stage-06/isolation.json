@@ -1,0 +1,113 @@
+{
+  "topic": "周末客服应该保留常规人工席，还是只提供紧急回拨？",
+  "roomResults": [
+    {
+      "roomId": "084c21ff-f6b4-412b-aaa8-1b973b122e9b",
+      "startedSeq": 4,
+      "endedSeq": 34,
+      "publishedSpeeches": 7,
+      "finding": "松桥站两位专家对周六是否保留常规人工席意见不同。",
+      "citations": [
+        {
+          "speechId": "511894b3-e153-4778-9dc3-6c82d6880835"
+        },
+        {
+          "speechId": "76bff433-560d-4434-999b-a60351c4d620"
+        }
+      ],
+      "summary": "松桥站将分别统计普通来电与紧急回拨次数，再决定周六是否留席。",
+      "cursor": 34,
+      "attempts": {
+        "discussion": 6,
+        "opening": 1,
+        "roster": 1,
+        "summary": 1
+      }
+    },
+    {
+      "roomId": "b572e0fc-f65c-4e15-a93c-72179d4e4ad3",
+      "startedSeq": 4,
+      "endedSeq": 34,
+      "publishedSpeeches": 7,
+      "finding": "河湾站两位专家对周六是否保留常规人工席意见不同。",
+      "citations": [
+        {
+          "speechId": "e5bc14fd-fb4c-4961-b699-e39f99321d95"
+        },
+        {
+          "speechId": "b7b09e75-638a-44fc-9766-f192ab4e6685"
+        }
+      ],
+      "summary": "河湾站将分别统计普通来电与紧急回拨次数，再决定周六是否留席。",
+      "cursor": 34,
+      "attempts": {
+        "discussion": 6,
+        "opening": 1,
+        "roster": 1,
+        "summary": 1
+      }
+    }
+  ],
+  "a": {
+    "lastReceived": 12,
+    "lastEventId": "12",
+    "atReconnect": 21,
+    "replayComparedToSQLite": [
+      {
+        "seq": 13,
+        "event": "guest.state"
+      },
+      {
+        "seq": 14,
+        "event": "guest.state"
+      },
+      {
+        "seq": 15,
+        "event": "speech.published"
+      },
+      {
+        "seq": 16,
+        "event": "guest.state"
+      },
+      {
+        "seq": 17,
+        "event": "guest.state"
+      },
+      {
+        "seq": 18,
+        "event": "guest.state"
+      },
+      {
+        "seq": 19,
+        "event": "speech.published"
+      },
+      {
+        "seq": 20,
+        "event": "guest.state"
+      },
+      {
+        "seq": 21,
+        "event": "insight.published"
+      }
+    ],
+    "refreshedCursor": 21,
+    "keyboardFocus": [
+      {
+        "side": "甲方",
+        "speechId": "511894b3-e153-4778-9dc3-6c82d6880835",
+        "text": "我建议松桥站周六保留一个常规人工席，让普通来电也有人接。"
+      },
+      {
+        "side": "乙方",
+        "speechId": "76bff433-560d-4434-999b-a60351c4d620",
+        "text": "我建议松桥站周六只提供紧急回拨，普通来电留到周一。"
+      }
+    ]
+  },
+  "b": {
+    "beforeDisconnect": 8,
+    "whileADisconnected": 16,
+    "afterARefresh": 29,
+    "nativeReconnects": 0
+  }
+}

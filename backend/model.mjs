@@ -2,6 +2,36 @@ import { GoogleGenAI } from '@google/genai';
 import { geminiSchema } from './schemas.mjs';
 import { phasePrompts } from './prompts.mjs';
 
+async function retryInfoSeconds(body) {
+  if (!body) return null;
+  const reader = body.getReader();
+  const bytes = Buffer.alloc(16 * 1024);
+  let used = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (used + value.byteLength > bytes.length) {
+        await reader.cancel();
+        return null;
+      }
+      bytes.set(value, used);
+      used += value.byteLength;
+    }
+    const details = JSON.parse(bytes.toString('utf8', 0, used))?.error?.details;
+    if (!Array.isArray(details)) return null;
+    const info = details.find(detail => detail?.['@type'] === 'type.googleapis.com/google.rpc.RetryInfo');
+    if (typeof info?.retryDelay !== 'string') return null;
+    const duration = /^(\d{1,12})(?:\.(\d{1,9}))?s$/u.exec(info.retryDelay);
+    if (!duration || Number(duration[1]) > 315576000000) return null;
+    return String(Number(duration[1]) + (Number(duration[2]) > 0 ? 1 : 0));
+  } catch {
+    return null;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 export function createGeminiModel({
   apiKey = process.env.GEMINI_API_KEY,
   modelName = process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite',
@@ -21,7 +51,7 @@ export function createGeminiModel({
         config: {
           systemInstruction: phasePrompts[phase],
           responseMimeType: 'application/json',
-          responseJsonSchema: geminiSchema(phase),
+          responseJsonSchema: geminiSchema(phase, input),
           abortSignal: signal,
           maxOutputTokens: 4096,
           httpOptions: {
@@ -31,9 +61,9 @@ export function createGeminiModel({
               const reply = await fetchImpl(url, { ...init, redirect: 'error' });
               if (reply.ok) return reply;
               retryAfter = reply.headers.get('Retry-After');
-              // The SDK otherwise reads the entire remote error body into an ApiError.
-              // Preserve HTTP status and cooldown even if that body contains malformed JSON.
-              await reply.body?.cancel();
+              // Keep the SDK's ApiError free of upstream messages and request data.
+              if (reply.status === 429 && retryAfter === null) retryAfter = await retryInfoSeconds(reply.body);
+              else await reply.body?.cancel().catch(() => {});
               return Response.json({ error: { code: reply.status } }, { status: reply.status });
             },
           },
@@ -51,11 +81,43 @@ export function createGeminiModel({
       throw Object.assign(new Error('模型请求失败。'), { status: error.status, headers });
     }
   }
+
+  async function discuss(input, signal) {
+    const aliases = new Map();
+    function withAlias(speech) {
+      if (!aliases.has(speech.speechId)) aliases.set(speech.speechId, 'S' + (aliases.size + 1));
+      return { ...speech, speechId: aliases.get(speech.speechId) };
+    }
+    const wire = { ...input };
+    if (input.transcript) wire.transcript = input.transcript.map(withAlias);
+    if (input.insights) wire.insights = input.insights.map(item => ({ ...item, citations: item.citations.map(withAlias) }));
+
+    // Resolve only tokens issued for this request, even if an upstream response
+    // bypasses the wire schema and returns a real ID belonging to another room.
+    const published = new Map([...aliases].map(([speechId, alias]) => [alias, speechId]));
+    function resolve(alias) {
+      if (!published.has(alias)) throw Object.assign(new Error('模型引用了无效的发言编号。'), { code: 'MODEL_OUTPUT' });
+      return published.get(alias);
+    }
+    const proposal = await request('discussion', wire, signal);
+    if (Array.isArray(proposal?.candidates)) {
+      for (const candidate of proposal.candidates) {
+        if (typeof candidate?.replyTo === 'string') candidate.replyTo = resolve(candidate.replyTo);
+      }
+    }
+    if (Array.isArray(proposal?.insights)) {
+      for (const item of proposal.insights) {
+        if (Array.isArray(item?.sourceIds)) item.sourceIds = item.sourceIds.map(resolve);
+      }
+    }
+    return proposal;
+  }
+
   return {
     modelName, available: Boolean(client),
     generateRoster: (input, signal) => request('roster', input, signal),
     open: (input, signal) => request('opening', input, signal),
-    discuss: (input, signal) => request('discussion', input, signal),
+    discuss,
     summarize: (input, signal) => request('summary', input, signal),
   };
 }

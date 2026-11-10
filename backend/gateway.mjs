@@ -13,6 +13,7 @@ function failure(code) {
 
 // FIFO across rooms in the single backend process. Backoff does not occupy this slot.
 let projectTail = Promise.resolve();
+let lastAttemptStartedAt;
 async function withProjectSlot(signal, run) {
   const previous = projectTail;
   const turn = Promise.withResolvers();
@@ -35,14 +36,14 @@ function withAbort(promise, signal) {
   });
 }
 
-function waitForRetry(ms, signal) {
+function wait(ms, signal) {
   let timer;
   const delay = new Promise(resolve => { timer = setTimeout(resolve, ms); });
   return withAbort(delay, signal).finally(() => clearTimeout(timer));
 }
 
 function retryDelay(error, retry, base, cap) {
-  if (error?.status !== 429) return null;
+  if (error?.status !== 429 && error?.status !== 503) return null;
   const value = error.headers?.get?.('Retry-After')?.trim();
   if (value) {
     const delay = /^\d+$/.test(value) ? Number(value) * 1000 : Date.parse(value) - Date.now();
@@ -82,17 +83,42 @@ async function requestProposal(model, phase, input, timeout, signal) {
   }
 }
 
+function configuredInterval() {
+  const value = process.env.GEMINI_MIN_INTERVAL_MS ?? '0';
+  const milliseconds = Number(value);
+  if (!/^\d+$/.test(value) || !Number.isSafeInteger(milliseconds) || milliseconds > 120_000) {
+    throw new Error('GEMINI_MIN_INTERVAL_MS 须为 0 至 120000 的整数。');
+  }
+  return milliseconds;
+}
+
+function configuredTimeout() {
+  const milliseconds = Number(process.env.GEMINI_REQUEST_TIMEOUT_MS ?? 30_000);
+  if (!Number.isInteger(milliseconds) || milliseconds < 1 || milliseconds > 120_000) {
+    throw new Error('GEMINI_REQUEST_TIMEOUT_MS 须为 1 至 120000 的整数。');
+  }
+  return milliseconds;
+}
+
 /** @param {{db: any, model: any, maxAttempts?: number, requestTimeoutMs?: number, roomAttemptLimit?: number,
  * backoffMs?: number, maxBackoffMs?: number, signal?: AbortSignal, log?: Function}} options */
 export async function callModel(options, phase, input) {
-  const { db, model, signal, maxAttempts = 3, requestTimeoutMs = 30_000, backoffMs = 1000,
+  const { db, model, signal, maxAttempts = 3, requestTimeoutMs = configuredTimeout(), backoffMs = 1000,
     maxBackoffMs = 8000, roomAttemptLimit, log = row => console.info(JSON.stringify(row)) } = options;
   const { roomId } = input;
+  const minIntervalMs = configuredInterval();
   if (model.available === false) throw failure('MODEL_UNAVAILABLE');
   for (let retry = 0; retry < maxAttempts; retry++) {
     const result = await withProjectSlot(signal, async () => {
+      // Hold the FIFO position while waiting for the next project dispatch. The timeout and
+      // room budget start only when this slot actually sends a model request.
+      if (minIntervalMs > 0 && lastAttemptStartedAt !== undefined) {
+        const remaining = Math.ceil(lastAttemptStartedAt + minIntervalMs - performance.now());
+        if (remaining > 0) await wait(remaining, signal);
+      }
       if (signal?.aborted) throw failure('MODEL_INTERRUPTED');
       const attempt = reserveAttempt(db, roomId, phase, retry, roomAttemptLimit);
+      lastAttemptStartedAt = performance.now();
       const started = Date.now();
       let outcome = 'success';
       try {
@@ -115,7 +141,7 @@ export async function callModel(options, phase, input) {
       }
     });
     if ('proposal' in result) return result.proposal;
-    await waitForRetry(result.delay, signal);
+    await wait(result.delay, signal);
   }
   throw failure('MODEL_BUDGET');
 }

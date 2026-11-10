@@ -1,0 +1,87 @@
+[
+  {
+    "fault": "连续429",
+    "discussionAttemptMilliseconds": [
+      0,
+      2000,
+      4000
+    ],
+    "readings": [
+      {
+        "milliseconds": 1999,
+        "A": {
+          "state": "live",
+          "speeches": 1,
+          "attempts": 3
+        },
+        "B": {
+          "state": "ended",
+          "speeches": 2,
+          "attempts": 4
+        }
+      },
+      {
+        "milliseconds": 3999,
+        "A": {
+          "state": "live",
+          "speeches": 1,
+          "attempts": 4
+        },
+        "B": {
+          "state": "ended",
+          "speeches": 2,
+          "attempts": 4
+        }
+      },
+      {
+        "milliseconds": 4000,
+        "A": {
+          "state": "failed",
+          "speeches": 1,
+          "attempts": 5
+        },
+        "B": {
+          "state": "ended",
+          "speeches": 2,
+          "attempts": 4
+        }
+      }
+    ],
+    "publicStateStableAfterExtra5000ms": true
+  },
+  {
+    "fault": "超时迟到",
+    "discussionAttemptMilliseconds": [
+      0
+    ],
+    "readings": [
+      {
+        "milliseconds": 999,
+        "A": {
+          "state": "live",
+          "speeches": 1,
+          "attempts": 3
+        },
+        "B": {
+          "state": "live",
+          "speeches": 0,
+          "attempts": 1
+        }
+      },
+      {
+        "milliseconds": 1000,
+        "A": {
+          "state": "failed",
+          "speeches": 1,
+          "attempts": 3
+        },
+        "B": {
+          "state": "ended",
+          "speeches": 2,
+          "attempts": 4
+        }
+      }
+    ],
+    "publicStateStableAfterExtra5000ms": true
+  }
+]

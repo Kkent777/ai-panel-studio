@@ -1,0 +1,134 @@
+[
+  {
+    "location": "http/status-201",
+    "hits": 0
+  },
+  {
+    "location": "http/status-403",
+    "hits": 0
+  },
+  {
+    "location": "http/status-202",
+    "hits": 0
+  },
+  {
+    "location": "http/status-200",
+    "hits": 0
+  },
+  {
+    "location": "browser/received-sse",
+    "hits": 0
+  },
+  {
+    "location": "browser/success-dom",
+    "hits": 0
+  },
+  {
+    "location": "http/sse-through-room.ended",
+    "hits": 0
+  },
+  {
+    "location": "http/sse-through-room.failed",
+    "hits": 0
+  },
+  {
+    "location": "browser/failure-dom",
+    "hits": 0
+  },
+  {
+    "location": "model-input/SDK-JSON",
+    "hits": 0
+  },
+  {
+    "location": "backend/stdout+stderr",
+    "hits": 0
+  },
+  {
+    "location": "frontend/dist/assets/index-Dgoprjuz.js",
+    "hits": 0
+  },
+  {
+    "location": "frontend/dist/assets/index-vLeA19X4.css",
+    "hits": 0
+  },
+  {
+    "location": "frontend/dist/index.html",
+    "hits": 0
+  },
+  {
+    "location": "frontend/dist/media/studio.webp",
+    "hits": 0
+  },
+  {
+    "location": "docs/stage-06/gemini-interrupted-second.json",
+    "hits": 0
+  },
+  {
+    "location": "docs/stage-06/gemini-interrupted.json",
+    "hits": 0
+  },
+  {
+    "location": "docs/stage-06/gemini-paced.json",
+    "hits": 0
+  },
+  {
+    "location": "docs/stage-06/gemini-preflight.json",
+    "hits": 0
+  },
+  {
+    "location": "docs/stage-06/gemini-rate-limit.json",
+    "hits": 0
+  },
+  {
+    "location": "docs/stage-06/gemini-review.json",
+    "hits": 0
+  },
+  {
+    "location": "docs/stage-06/gemini-room.json",
+    "hits": 0
+  },
+  {
+    "location": "docs/stage-06/isolation.json",
+    "hits": 0
+  },
+  {
+    "location": "docs/stage-06/occupation-after-live.png",
+    "hits": 0
+  },
+  {
+    "location": "docs/stage-06/occupation-before-live.png",
+    "hits": 0
+  },
+  {
+    "location": "docs/stage-06/occupation-confirmation.png",
+    "hits": 0
+  },
+  {
+    "location": "docs/stage-06/occupation-refresh.png",
+    "hits": 0
+  },
+  {
+    "location": "docs/stage-06/occupation.md",
+    "hits": 0
+  },
+  {
+    "location": "docs/stage-06/security-clock.json",
+    "hits": 0
+  },
+  {
+    "location": "docs/stage-06/security-results.json",
+    "hits": 0
+  },
+  {
+    "location": "docs/stage-06/security-scan.json",
+    "hits": 0
+  },
+  {
+    "location": "docs/stage-06.md",
+    "hits": 0
+  },
+  {
+    "location": "private-positive-control/sdk-request-header",
+    "hits": 11
+  }
+]

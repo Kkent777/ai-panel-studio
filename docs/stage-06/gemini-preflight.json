@@ -1,0 +1,43 @@
+[
+  {
+    "roomId": "cfe4b673-8d78-42a0-a09a-e6c7e97df2bd",
+    "model": "gemini-3.1-flash-lite",
+    "phase": "roster",
+    "deadlineSeconds": 30,
+    "attempts": [
+      "503 UNAVAILABLE"
+    ],
+    "finalState": "failed",
+    "publishedSpeeches": 0,
+    "publishedInsights": 0,
+    "summary": null
+  },
+  {
+    "roomId": "b8682a8f-9768-426c-a930-a2c4f2164f67",
+    "model": "gemini-3.1-flash-lite",
+    "phase": "roster",
+    "deadlineSeconds": 30,
+    "attempts": [
+      "MODEL_TIMEOUT"
+    ],
+    "finalState": "failed",
+    "publishedSpeeches": 0,
+    "publishedInsights": 0,
+    "summary": null
+  },
+  {
+    "roomId": "2235aa77-92b7-404a-913b-b624114fb00e",
+    "model": "gemini-3.1-flash-lite",
+    "phase": "roster",
+    "deadlineSeconds": 90,
+    "attempts": [
+      "503 UNAVAILABLE",
+      "503 UNAVAILABLE",
+      "MODEL_TIMEOUT"
+    ],
+    "finalState": "failed",
+    "publishedSpeeches": 0,
+    "publishedInsights": 0,
+    "summary": null
+  }
+]

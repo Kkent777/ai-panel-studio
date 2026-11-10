@@ -49,10 +49,10 @@ export function emit(db, roomId, type, fields) {
   return seq;
 }
 
-export function insertGuest(db, roomId, { id: guestId, role, name, title, stance, color }) {
-  db.prepare(`INSERT INTO guests(room_id, id, role, name, title, stance, color)
-              VALUES (?, ?, ?, ?, ?, ?, ?)`).run(roomId, guestId, role, name, title, stance, color);
-  return { guestId, role, name, title, stance, color, state: 'idle', focus: null };
+export function insertGuest(db, roomId, { id: guestId, role, name, occupation, title, stance, color }) {
+  db.prepare(`INSERT INTO guests(room_id, id, role, name, occupation, title, stance, color)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(roomId, guestId, role, name, occupation ?? null, title, stance, color);
+  return { guestId, role, name, ...(occupation ? { occupation } : {}), title, stance, color, state: 'idle', focus: null };
 }
 
 export function publishSpeech(db, roomId, { id: speechId, speakerId: guestId, text }) {
@@ -77,8 +77,9 @@ export function readSnapshot(db, roomId) {
         FROM rooms WHERE id = ?`).get(roomId);
     const { failure_phase, failure_message, ...publicRoom } = room;
     publicRoom.failure = failure_phase ? { stage: failure_phase, message: failure_message } : null;
-    const guests = db.prepare(`SELECT id AS guestId, role, name, title, stance, color, state, focus
-        FROM guests WHERE room_id = ? ORDER BY role DESC, id`).all(roomId);
+    const guests = db.prepare(`SELECT id AS guestId, role, name, occupation, title, stance, color, state, focus
+        FROM guests WHERE room_id = ? ORDER BY role DESC, id`).all(roomId)
+      .map(({ occupation, ...guest }) => occupation ? { ...guest, occupation } : guest);
     const speeches = db.prepare(`SELECT id AS speechId, guest_id AS guestId, text, seq
         FROM published_speeches WHERE room_id = ? ORDER BY seq`).all(roomId);
     const insights = db.prepare(`SELECT id AS insightId, kind, text, seq

@@ -1,0 +1,74 @@
+{
+  "roomId": "a723be0d-f251-4301-a688-d97cb64f3e04",
+  "model": "gemini-3.6-flash",
+  "topic": "县文化馆未来四周的周三晚上只有一间排练室。应该把四晚固定给一支剧团，还是每周重新抽签分配？每晚只能选一种办法。",
+  "state": "failed",
+  "counts": {
+    "roster": {
+      "normal": 1,
+      "retries": 2
+    },
+    "opening": {
+      "normal": 1,
+      "retries": 1
+    },
+    "discussion": {
+      "normal": 1,
+      "retries": 2
+    },
+    "summary": {
+      "normal": 0,
+      "retries": 0
+    }
+  },
+  "phases": [
+    {
+      "phase": "roster",
+      "status": 503
+    },
+    {
+      "phase": "roster",
+      "status": 503
+    },
+    {
+      "phase": "roster",
+      "status": 200
+    },
+    {
+      "phase": "opening",
+      "status": 503
+    },
+    {
+      "phase": "opening",
+      "status": 200
+    },
+    {
+      "phase": "discussion",
+      "status": 503
+    },
+    {
+      "phase": "discussion",
+      "status": 429
+    },
+    {
+      "phase": "discussion",
+      "status": 429
+    }
+  ],
+  "completedSteps": 0,
+  "speeches": [
+    {
+      "speechId": "61f1407b-23d4-4d82-be54-c98c68d6aeab",
+      "guestId": "host_1",
+      "text": "请问两位专家，未来四周周三晚上的排练室，应该固定分配给一支剧团，还是每周重新抽签分配呢？",
+      "seq": 7
+    }
+  ],
+  "insights": [],
+  "summary": null,
+  "reportedFreeRequestsPerMinute": 5,
+  "reportedRetrySeconds": [
+    26.265224816,
+    23.775401315
+  ]
+}

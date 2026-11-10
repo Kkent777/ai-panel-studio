@@ -1,0 +1,122 @@
+{
+  "model": "gemini-3.6-flash",
+  "counts": {
+    "roster": {
+      "normal": 1,
+      "retries": 0
+    },
+    "opening": {
+      "normal": 1,
+      "retries": 2
+    },
+    "discussion": {
+      "normal": 2,
+      "retries": 2
+    },
+    "summary": {
+      "normal": 0,
+      "retries": 0
+    }
+  },
+  "attempts": [
+    {
+      "phase": "roster",
+      "retry": 0,
+      "outcome": "success"
+    },
+    {
+      "phase": "opening",
+      "retry": 0,
+      "outcome": "waiting"
+    },
+    {
+      "phase": "opening",
+      "retry": 1,
+      "outcome": "waiting"
+    },
+    {
+      "phase": "opening",
+      "retry": 2,
+      "outcome": "success"
+    },
+    {
+      "phase": "discussion",
+      "retry": 0,
+      "outcome": "success"
+    },
+    {
+      "phase": "discussion",
+      "retry": 0,
+      "outcome": "waiting"
+    },
+    {
+      "phase": "discussion",
+      "retry": 1,
+      "outcome": "waiting"
+    },
+    {
+      "phase": "discussion",
+      "retry": 2,
+      "outcome": "failed"
+    }
+  ],
+  "completedSteps": 1,
+  "cursor": 13,
+  "eventCounts": {
+    "guest.state": 6,
+    "room.failed": 1,
+    "room.started": 1,
+    "room.state": 2,
+    "roster.ready": 1,
+    "speech.published": 2
+  },
+  "summaryReadAfterRefresh": false,
+  "roomId": "d5cfa8f6-07b7-4d52-98eb-3643e0b499da",
+  "topic": "县文化馆未来四周的周三晚上只有一间排练室。应该把四晚固定给一支剧团，还是每周重新抽签分配？每晚只能选一种办法。",
+  "expertCount": 2,
+  "stepLimit": 6,
+  "state": "failed",
+  "guests": [
+    {
+      "guestId": "host_01",
+      "name": "张明",
+      "role": "host",
+      "title": "圆桌主持人",
+      "occupation": "文化报记者"
+    },
+    {
+      "guestId": "expert_01",
+      "name": "李志远",
+      "role": "expert",
+      "title": "县戏剧家协会副主席",
+      "occupation": "资深剧团导演"
+    },
+    {
+      "guestId": "expert_02",
+      "name": "陈秋霞",
+      "role": "expert",
+      "title": "基层群众文化活动发起人",
+      "occupation": "社区业余艺术团团长"
+    }
+  ],
+  "speeches": [
+    {
+      "speechId": "6b7882ff-330e-4bea-8d23-793a6ec43971",
+      "guestId": "host_01",
+      "text": "请问我们应该把未来四周的排练室固定给一支剧团，还是每周重新抽签分配？",
+      "seq": 7
+    },
+    {
+      "speechId": "12f8d578-acdf-4f12-9e32-985e12f37573",
+      "guestId": "expert_01",
+      "text": "我认为应该固定给一支剧团使用四周。只有保证排练的连贯性，才能打磨出高质量的精品剧目。",
+      "seq": 11
+    }
+  ],
+  "insights": [],
+  "summary": null,
+  "failure": {
+    "stage": "live",
+    "message": "本场讨论已中断，已播原话可继续查看。"
+  }
+}
