@@ -81,11 +81,43 @@ export function createGeminiModel({
       throw Object.assign(new Error('模型请求失败。'), { status: error.status, headers });
     }
   }
+
+  async function discuss(input, signal) {
+    const aliases = new Map();
+    function withAlias(speech) {
+      if (!aliases.has(speech.speechId)) aliases.set(speech.speechId, 'S' + (aliases.size + 1));
+      return { ...speech, speechId: aliases.get(speech.speechId) };
+    }
+    const wire = { ...input };
+    if (input.transcript) wire.transcript = input.transcript.map(withAlias);
+    if (input.insights) wire.insights = input.insights.map(item => ({ ...item, citations: item.citations.map(withAlias) }));
+
+    // Resolve only tokens issued for this request, even if an upstream response
+    // bypasses the wire schema and returns a real ID belonging to another room.
+    const published = new Map([...aliases].map(([speechId, alias]) => [alias, speechId]));
+    function resolve(alias) {
+      if (!published.has(alias)) throw Object.assign(new Error('模型引用了无效的发言编号。'), { code: 'MODEL_OUTPUT' });
+      return published.get(alias);
+    }
+    const proposal = await request('discussion', wire, signal);
+    if (Array.isArray(proposal?.candidates)) {
+      for (const candidate of proposal.candidates) {
+        if (typeof candidate?.replyTo === 'string') candidate.replyTo = resolve(candidate.replyTo);
+      }
+    }
+    if (Array.isArray(proposal?.insights)) {
+      for (const item of proposal.insights) {
+        if (Array.isArray(item?.sourceIds)) item.sourceIds = item.sourceIds.map(resolve);
+      }
+    }
+    return proposal;
+  }
+
   return {
     modelName, available: Boolean(client),
     generateRoster: (input, signal) => request('roster', input, signal),
     open: (input, signal) => request('opening', input, signal),
-    discuss: (input, signal) => request('discussion', input, signal),
+    discuss,
     summarize: (input, signal) => request('summary', input, signal),
   };
 }

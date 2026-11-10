@@ -71,14 +71,14 @@ function constrainInsightSources(wire, { transcript = [], insights = [] }) {
   for (const insight of insights) {
     for (const source of insight.citations) visibleIds.add(source.speechId);
   }
-  // Gemini expands bounded arrays into decoder states. Keep nested bounds and UUID
-  // membership in local validation, and pass citation choices as plain guidance.
+  // Compact request-local aliases constrain sources without expanding nested
+  // array bounds or repeating full UUIDs in Gemini's decoding grammar.
   const canCite = insights.length > 0 || new Set(transcript.map(speech => speech.guestId)).size >= 2;
   if (canCite) {
     delete list.maxItems;
     list.description = '最多 6 条有已播发言依据的要点。';
-    fields.sourceIds = { type: 'array', items: { type: 'string' },
-      description: '从以下已播 speechId 选 2 至 12 个不同来源，至少涵盖两名嘉宾：' + JSON.stringify([...visibleIds]) };
+    fields.sourceIds = { type: 'array', items: { type: 'string', enum: [...visibleIds] },
+      description: '选 2 至 12 个不同的已播发言编号，至少涵盖两名嘉宾。' };
   } else {
     list.maxItems = 0;
   }

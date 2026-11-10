@@ -8,6 +8,8 @@ import { openDatabase } from '../../db/connection.mjs';
 
 const [directory, filename, existingRoom] = process.argv.slice(2);
 if (!directory || !filename) throw new Error('Usage: node scripts/real-room.mjs OUTPUT_DIR SQLITE_FILE [ROOM_ID]');
+const modelName = process.env.ACCEPTANCE_MODEL;
+if (!modelName) throw new Error('Set ACCEPTANCE_MODEL to the backend model used for this run');
 const api = process.env.ACCEPTANCE_API || 'http://127.0.0.1:3196';
 const ui = process.env.ACCEPTANCE_UI || 'http://127.0.0.1:5196';
 const topic = '县文化馆未来四周的周三晚上只有一间排练室。应该把四晚固定给一支剧团，还是每周重新抽签分配？每晚只能选一种办法。';
@@ -64,6 +66,13 @@ try {
       phase, { normal: attempts.filter(a => a.phase === phase && a.retry === 0).length,
                retries: attempts.filter(a => a.phase === phase && a.retry > 0).length },
     ]));
+    assert.equal(room.topic, topic);
+    assert.equal(room.expertCount, 2);
+    assert.equal(room.stepLimit, 6);
+    if (room.startSeq !== null) {
+      assert.equal(room.guests.filter(guest => guest.role === 'expert').length, 2);
+      assert.equal(room.guests.filter(guest => guest.role === 'host').length, 1);
+    }
     const progress = db.prepare(`SELECT json_extract(checkpoint_json, '$.round') AS completedSteps
       FROM rooms WHERE id = ?`).get(roomId);
     const events = db.prepare(`SELECT type, count(*) AS count FROM events WHERE room_id = ?
@@ -76,7 +85,7 @@ try {
       assert.equal(eventCounts['room.ended'], 1);
       assert.equal(eventCounts['speech.published'], room.speeches.length);
     }
-    const artifact = { model: process.env.ACCEPTANCE_MODEL || 'gemini-3.1-flash-lite', counts, attempts,
+    const artifact = { model: modelName, counts, attempts,
       completedSteps: progress.completedSteps, cursor: room.cursor, eventCounts,
       summaryReadAfterRefresh: room.state === 'ended', roomId, topic: room.topic, expertCount: room.expertCount, stepLimit: room.stepLimit, state: room.state,
       guests: room.guests.map(({guestId, name, role, title, occupation}) => ({guestId, name, role, title, occupation})),
