@@ -1,0 +1,68 @@
+{
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "beforeJump": {
+    "id": "speech-T13",
+    "active": "",
+    "top": -445,
+    "bottom": -351,
+    "paneHeight": 574,
+    "scrollTop": 1877,
+    "fullyVisible": false
+  },
+  "first": {
+    "id": "speech-T13",
+    "active": "speech-T13",
+    "top": 240,
+    "bottom": 334,
+    "paneHeight": 574,
+    "scrollTop": 1192,
+    "fullyVisible": true
+  },
+  "second": {
+    "id": "speech-T15",
+    "active": "speech-T15",
+    "top": 240,
+    "bottom": 334,
+    "paneHeight": 574,
+    "scrollTop": 1380,
+    "fullyVisible": true
+  },
+  "reviewing": {
+    "id": "speech-T15",
+    "active": "speech-T15",
+    "top": 240,
+    "bottom": 334,
+    "paneHeight": 574,
+    "scrollTop": 1380,
+    "fullyVisible": true
+  },
+  "live": {
+    "id": "speech-T24",
+    "active": "speech-T24",
+    "top": 445,
+    "bottom": 566,
+    "paneHeight": 574,
+    "scrollTop": 2241,
+    "fullyVisible": true
+  },
+  "unreadDuringReview": "3",
+  "unreadOnReturn": "0",
+  "wrapped": {
+    "speech": "speech-T21",
+    "chineseCharacters": 73,
+    "lines": 2
+  },
+  "widths": {
+    "viewport": 1440,
+    "document": 1440,
+    "body": 1440,
+    "paneExcess": [
+      0,
+      0,
+      0
+    ]
+  }
+}
