@@ -12,7 +12,9 @@ const modelName = process.env.ACCEPTANCE_MODEL;
 if (!modelName) throw new Error('Set ACCEPTANCE_MODEL to the backend model used for this run');
 const api = process.env.ACCEPTANCE_API || 'http://127.0.0.1:3196';
 const ui = process.env.ACCEPTANCE_UI || 'http://127.0.0.1:5196';
-const topic = '县文化馆未来四周的周三晚上只有一间排练室。应该把四晚固定给一支剧团，还是每周重新抽签分配？每晚只能选一种办法。';
+const topic = process.env.ACCEPTANCE_TOPIC || '县文化馆未来四周的周三晚上只有一间排练室。应该把四晚固定给一支剧团，还是每周重新抽签分配？每晚只能选一种办法。';
+const expertCount = Number(process.env.ACCEPTANCE_EXPERTS || 2);
+assert.ok(Number.isInteger(expertCount) && expertCount >= 2 && expertCount <= 6, 'Expected 2 to 6 experts');
 const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined });
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 mkdirSync(directory, { recursive: true });
@@ -23,7 +25,7 @@ try {
     await page.getByRole('button', { name: '新建讨论', exact: true }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('textbox', { name: '讨论议题' }).fill(topic);
-    await dialog.getByRole('spinbutton', { name: '专家人数' }).fill('2');
+    await dialog.getByRole('spinbutton', { name: '专家人数' }).fill(String(expertCount));
     await dialog.getByRole('button', { name: '生成嘉宾阵容' }).click();
     await page.waitForURL(/#\/confirm\//);
     roomId = page.url().split('/').at(-1);
@@ -67,10 +69,10 @@ try {
                retries: attempts.filter(a => a.phase === phase && a.retry > 0).length },
     ]));
     assert.equal(room.topic, topic);
-    assert.equal(room.expertCount, 2);
+    assert.equal(room.expertCount, expertCount);
     assert.equal(room.stepLimit, 6);
     if (room.startSeq !== null) {
-      assert.equal(room.guests.filter(guest => guest.role === 'expert').length, 2);
+      assert.equal(room.guests.filter(guest => guest.role === 'expert').length, expertCount);
       assert.equal(room.guests.filter(guest => guest.role === 'host').length, 1);
     }
     const progress = db.prepare(`SELECT json_extract(checkpoint_json, '$.round') AS completedSteps

@@ -158,9 +158,10 @@ it('首轮不得把 c-1/c-2 草稿写进洞察；后续 SDK 只给已播来源�
   const sent = [];
   const model = createGeminiModel({ apiKey: 'test-only', fetchImpl: async (_, init) => {
     const request = JSON.parse(init.body);
-    const schema = request.generationConfig.responseJsonSchema.properties.insights;
+    const fields = request.generationConfig.responseJsonSchema.properties;
+    const schema = fields.insights;
     const input = JSON.parse(request.contents[0].parts[0].text);
-    sent.push({ schema, input });
+    sent.push({ schema, input, replyTo: fields.candidates.items.properties.replyTo });
     // Reproduce the observed upstream proposal when unsupported citations are allowed by the wire schema.
     const sources = schema.items.properties.sourceIds.items.enum;
     const insights = schema.maxItems === 0 ? [] :
@@ -176,6 +177,7 @@ it('首轮不得把 c-1/c-2 草稿写进洞察；后续 SDK 只给已播来源�
     .toEqual(published.map(row => row.speechId));
   expect(db.prepare('SELECT reply_to FROM model_candidates WHERE room_id=? AND step_no=1').get(roomId).reply_to).toBe('published-host');
   expect(sent[0].schema.maxItems).toBe(0);
+  expect(sent[0].replyTo.anyOf).toEqual([{ type: 'string', enum: ['S1'] }, { type: 'null' }]);
   expect(sent[1].schema).not.toHaveProperty('maxItems');
   const sources = sent[1].schema.items.properties.sourceIds;
   expect(sources).not.toHaveProperty('maxItems');
@@ -186,6 +188,7 @@ it('首轮不得把 c-1/c-2 草稿写进洞察；后续 SDK 只给已播来源�
   const fields = sent[2].schema.items.properties;
   expect(fields.sourceIds.items.enum).toEqual(['S1', 'S2', 'S3']);
   expect(sent[2].input.insights[0].citations).toEqual([{ speechId: 'S3' }]);
+  expect(sent[2].replyTo.anyOf).toEqual([{ type: 'string', enum: ['S1', 'S2'] }, { type: 'null' }]);
   expect(fields.revisesId.description).toContain('I1');
   expect(fields.revisesId.anyOf).toEqual([{ type: 'string' }, { type: 'null' }]);
 });

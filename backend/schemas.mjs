@@ -48,7 +48,7 @@ export function geminiSchema(phase, input) {
   const wire = supported(schema);
   if (phase === 'discussion') {
     constrainSpeakers(wire.properties, input.guests ?? []);
-    constrainInsightSources(wire, input);
+    constrainSources(wire, input);
   }
   return wire;
 }
@@ -66,10 +66,17 @@ function constrainSpeakers(fields, guests) {
 }
 
 // A model can suggest which earlier words support a claim; it cannot mint published speech IDs.
-function constrainInsightSources(wire, { transcript = [], insights = [] }) {
+function constrainSources(wire, { transcript = [], insights = [] }) {
+  // A candidate replies to an on-air turn. Older citations attached to an
+  // insight can support a revision but are outside the speaker's turn window.
+  const turnIds = transcript.map(speech => speech.speechId);
+  const noReply = { type: 'null' };
+  wire.properties.candidates.items.properties.replyTo = turnIds.length
+    ? { anyOf: [{ type: 'string', enum: turnIds }, noReply] }
+    : noReply;
   const list = wire.properties.insights;
   const fields = list.items.properties;
-  const visibleIds = new Set(transcript.map(speech => speech.speechId));
+  const visibleIds = new Set(turnIds);
   for (const insight of insights) {
     for (const source of insight.citations) visibleIds.add(source.speechId);
   }
