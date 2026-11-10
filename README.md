@@ -4,6 +4,7 @@ A、B 同时讨论周末客服。A 场观众刷新后，可以从一条分歧回
 
 | 入口 | 内容 |
 | --- | --- |
+| [阶段 05 讨论引擎与端到端实证](docs/stage-05.md) | 自拟题、六个 HTTP/SSE 操作、候选反查、红转绿与故障恢复 |
 | [阶段 04 讨论引擎红灯](docs/stage-04.md) | Vitest 业务用例、期望与实际、阶段 03 回归结果及复跑命令 |
 | [阶段 03 前端与浏览器验收](docs/stage-03.md) | 三种宽度的截图、焦点与滚动坐标、测试命令 |
 | [讨论设计](docs/design.md) | 生命周期、确认开播的重试语义、房间实体关系、信任边界与初始限额 |
@@ -13,7 +14,27 @@ A、B 同时讨论周末客服。A 场观众刷新后，可以从一条分歧回
 | [五场议题与阵容](content/seeds/rooms.json) | 决策背景、各方立场和改变判断的条件 |
 | [阶段 02 内容与审稿](docs/stage-02.md) | 编辑前后对照、黄金样例、项目 Skill 和独立试审结果 |
 
-## 打开演播厅
+## 启动本地讨论服务
+
+使用 Node.js 24 和 pnpm 11。在两个终端从仓库根目录分别启动后端和前端。
+
+```sh
+cd backend
+pnpm install --frozen-lockfile
+cp -n .env.example .env
+# 在此目录的 .env 中填写 GEMINI_API_KEY，可指定 GEMINI_MODEL。
+pnpm start
+```
+
+```sh
+cd frontend
+pnpm install --frozen-lockfile
+VITE_API_BASE_URL=http://127.0.0.1:3001 pnpm dev
+```
+
+在大厅选择「新建讨论」，填入自拟议题和专家数，生成阵容后确认开播。默认服务绑定 `127.0.0.1:3001`，数据库位于 `backend/data/roundtable.sqlite`。前端端口自定义时，后端用 `FRONTEND_ORIGIN` 配置完整来源。无凭证也可运行确定性浏览器验收。[本地讨论大厅](http://127.0.0.1:5173/) · [验收命令与实际记录](docs/stage-05.md)
+
+## 打开样例演播厅
 
 使用 Node.js 24 和 pnpm 11。在仓库根目录运行以下命令，再打开[本地讨论大厅](http://127.0.0.1:5173/)。
 
@@ -52,7 +73,7 @@ node scripts/check-editor.mjs
 
 普通初始化只创建业务表。真实房间由创建者提交议题，通过本房阵容接口生成嘉宾，开播后根据已播内容继续讨论。固定台词仅用于标有「虚构讨论样例」的界面演示和编辑评测。[内容说明与试审方法](docs/stage-02.md)
 
-## 有免费项目时验证 Gemini
+## 阶段 01 的单请求探测
 
 从已确认免费层的后端环境运行以下命令。Key 使用后端环境变量 `GEMINI_API_KEY` 或 `GOOGLE_API_KEY`。可通过 `GEMINI_MODEL` 指定该项目可用的文本模型。默认探测 `gemini-2.5-flash-lite`，发送一条“你好”，输出模型名及实际回复。无 Key 时输出 `SKIP`。免费资格取决于项目和模型。[Gemini 定价](https://ai.google.dev/gemini-api/docs/pricing)
 

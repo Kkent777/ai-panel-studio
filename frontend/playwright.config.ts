@@ -1,5 +1,8 @@
 import { defineConfig } from '@playwright/test'
 
+const port = Number(process.env.PLAYWRIGHT_TEST_PORT || 5173)
+const url = 'http://127.0.0.1:' + port
+
 const viewports = [
   { width: 390, height: 844 },
   { width: 1440, height: 900 },
@@ -10,7 +13,7 @@ export default defineConfig({
   testDir: './tests',
   reporter: 'list',
   use: {
-    baseURL: 'http://127.0.0.1:5173',
+    baseURL: url,
     browserName: 'chromium',
     reducedMotion: 'reduce',
     launchOptions: {
@@ -22,8 +25,8 @@ export default defineConfig({
     use: { viewport, deviceScaleFactor: 1 },
   })),
   webServer: {
-    command: 'pnpm dev',
-    url: 'http://127.0.0.1:5173',
+    command: 'pnpm exec vite --host 127.0.0.1 --port ' + port + ' --strictPort',
+    url,
     reuseExistingServer: !process.env.CI,
   },
 })

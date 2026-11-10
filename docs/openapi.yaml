@@ -3,6 +3,7 @@ info:
   title: AI 圆桌演播厅
   version: 0.1.0
   description: |
+    本机服务核对回环 Host 与端口；请求带 Origin 时必须匹配允许的前端来源。来源不符一律在业务操作前返回 403 UNTRUSTED_SOURCE。
     每个房间单独保存阵容、实录、洞察和有序事件。两场可以同时讨论完全相同的议题。
     地址和查询以 roomId 定位房间。第二位观众打开同一地址即可读取快照并订阅直播。
     只有本房创建者能生成阵容、确认开播。模型密钥、内部角色意向、提示词与草稿均留在后端。
@@ -35,6 +36,7 @@ paths:
                 state: draft
                 ownerToken: example-owner-token-a
         '422': { $ref: '#/components/responses/InvalidInput' }
+        '403': { $ref: '#/components/responses/UntrustedSource' }
     get:
       operationId: listRooms
       summary: 查看公开房间，按 roomId 加入一场讨论
@@ -250,8 +252,14 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/ApiError' }
           example: { code: UNAUTHORIZED, message: 请提供有效的管理凭证。 }
+    UntrustedSource:
+      description: Host 或 Origin 未获本机服务允许。
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+          example: { code: UNTRUSTED_SOURCE, message: 此请求来源未获允许。 }
     NotOwner:
-      description: 凭证有效，所属房间与路径不符。
+      description: 有效凭证属于其他房间返回 NOT_OWNER；来源不符返回 UNTRUSTED_SOURCE。
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ApiError' }
@@ -461,7 +469,7 @@ components:
       additionalProperties: false
       required: [code, message]
       properties:
-        code: { type: string, enum: [INVALID_INPUT, INVALID_STATE, UNAUTHORIZED, NOT_OWNER, ROOM_NOT_FOUND, INVALID_CURSOR, CURSOR_AHEAD, CURSOR_EXPIRED] }
+        code: { type: string, enum: [UNTRUSTED_SOURCE, INTERNAL_ERROR, INVALID_INPUT, INVALID_STATE, UNAUTHORIZED, NOT_OWNER, ROOM_NOT_FOUND, INVALID_CURSOR, CURSOR_AHEAD, CURSOR_EXPIRED] }
         message: { $ref: '#/components/schemas/Text' }
         roomId: { $ref: '#/components/schemas/Id' }
         state: { $ref: '#/components/schemas/RoomState' }
@@ -508,6 +516,7 @@ components:
         roomId: { $ref: '#/components/schemas/Id' }
         speech: { $ref: '#/components/schemas/Speech' }
     InsightPublishedData:
+      description: 首次发布追加要点。同一 insightId 的更高 seq 表示修订，快照展示最新正文和有序引用；旧事件保留当时版本。
       type: object
       additionalProperties: false
       required: [roomId, insight]
