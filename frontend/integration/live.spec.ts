@@ -8,6 +8,7 @@ import { openDatabase, initializeSchema } from '../../db/connection.mjs'
 import { createEngine } from '../../backend/engine.mjs'
 import { createRoomServer } from '../../backend/http.mjs'
 import { apiPort, uiOrigin } from '../playwright.live.config'
+import { expectPersistedFrame, observeEventSource, prepareRoom } from './browser-room'
 
 const topic = '社区雨伞应该当晚归还，还是允许借到次日？'
 const immediate = '我主张当晚归还，让明早的借用人有伞可取。'
@@ -66,20 +67,11 @@ test('自拟题经真实 HTTP 和 SSE 从阵容走到收尾，并从浏览器原
     res.once('close', () => streams.delete(res))
     if (req.headers['last-event-id']) resumed.push(String(req.headers['last-event-id']))
   })
-  const wire: { id: string; event: string; data: string }[] = []
-  const network = await page.context().newCDPSession(page)
-  await network.send('Network.enable')
-  network.on('Network.eventSourceMessageReceived', e => wire.push({ id: e.eventId, event: e.eventName, data: e.data }))
+  const wire = await observeEventSource(page)
   server.listen(apiPort, '127.0.0.1')
   await once(server, 'listening')
   try {
-    await page.goto('/')
-    await page.getByRole('button', { name: '新建讨论', exact: true }).click()
-    const dialog = page.getByRole('dialog')
-    await dialog.getByRole('textbox', { name: '讨论议题' }).fill(topic)
-    await dialog.getByRole('spinbutton', { name: '专家人数' }).fill('2')
-    await dialog.getByRole('button', { name: '生成嘉宾阵容' }).click()
-    await expect(page.getByRole('list', { name: '嘉宾阵容' }).getByRole('listitem')).toHaveCount(3)
+    await prepareRoom(page, topic, 2)
     await page.getByRole('button', { name: '确认开播' }).click()
     await expect(page).toHaveURL(/#\/studio\//)
     await expect(page.getByText('晚班居民遇雨时，社区雨伞该借多久？', { exact: true })).toBeVisible()
@@ -107,7 +99,7 @@ test('自拟题经真实 HTTP 和 SSE 从阵容走到收尾，并从浏览器原
       candidateText: tomorrow, intent: 'rebut', decision: 'selected' })
     const stored = db.prepare('SELECT payload_json FROM events WHERE room_id=? AND seq=?').get(roomId, row.seq)
     const frame = wire.find(e => e.event === 'speech.published' && e.id === String(row.seq))
-    expect(JSON.parse(frame!.data)).toEqual(JSON.parse(stored.payload_json))
+    expectPersistedFrame(frame!, { seq: Number(row.seq), event: 'speech.published', data: JSON.parse(stored.payload_json) })
     expect(JSON.parse(frame!.data).speech).toMatchObject({ speechId, text: tomorrow })
     expect(frame!.data).not.toContain('candidateId')
     expect(engine.snapshot(roomId).state).toBe('live')
