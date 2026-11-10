@@ -108,6 +108,27 @@ describe('已播发言的私有来源与版本', () => {
     expect(store.readSnapshot(f.db, roomId).insights).toEqual([original]);
   });
 
+  it('撤回版本必须保留原命题，并指向同房来源嘉宾后来的已播发言', async () => {
+    const f = get();
+    const roomId = debate(f);
+    f.model.proposals.insights = [consensus];
+    await runDiscussionRound(f.db, f.model, roomId);
+    f.addSpeech(roomId, { id: 'new-host', speakerId: 'host', text: '周六由谁接听？' });
+    f.addSpeech(roomId, { id: 'updated', speakerId: 'manager', text: '我收回对周末先接听报失的支持。' });
+    const before = store.readSnapshot(f.db, roomId);
+    const [original] = before.insights;
+    const seq = before.cursor + 1;
+    for (const [withdrawnBy, text] of [['T1', original.text], ['new-host', original.text], ['updated', '另一个命题']]) {
+      expect(() => store.transaction(f.db, () => {
+        f.db.prepare('UPDATE insights SET seq = ?, text = ? WHERE room_id = ? AND id = ?')
+          .run(seq, text, roomId, original.insightId);
+        store.emit(f.db, roomId, 'insight.published', { insight: { ...original, seq, text, withdrawnBy } });
+      })).toThrow(/withdrawal/);
+    }
+    expect(store.readSnapshot(f.db, roomId)).toEqual(before);
+    expect(store.replayEvents(f.db, roomId, before.cursor)).toEqual([]);
+  });
+
   it('讨论模型只收到当前房间最近 12 条已播实录', async () => {
     const f = get();
     const roomId = debate(f);

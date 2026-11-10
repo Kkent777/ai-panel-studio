@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { openDatabase } from '../../db/connection.mjs';
 import { createEngine } from '../engine.mjs';
-import { readSnapshot, replayEvents } from '../store.mjs';
+import { appendInsight } from '../insights.mjs';
+import { readSnapshot, replayEvents, transaction } from '../store.mjs';
 import { useEngineFixture } from './support.mjs';
 
 const venue = '场馆提前开门';
@@ -27,7 +28,7 @@ function readPublic(filename, roomId) {
 
 // Observe committed output at each call boundary, before the model proposes the next step.
 // Turn indices in the script are resolved to actual server-assigned speech IDs.
-async function broadcast(f, action, turns) {
+async function broadcast(f, action, turns, proposedSummary) {
   const topic = '是否应该' + action + '？';
   const engine = createEngine({ db: f.db, model: f.model, log() {} });
   const { roomId } = engine.create({ topic, expertCount: 2, stepLimit: turns.length });
@@ -44,9 +45,9 @@ async function broadcast(f, action, turns) {
       hostFollowUp: null, insights };
   };
   const oldQuote = f.guests[1].name + '说：“' + turns[0].text + '”';
-  f.model.proposals.summary = input => {
+  f.model.proposals.summary = () => {
     live.push(readPublic(f.filename, roomId));
-    return [closingLine(consensus(action)), closingLine(disagreement(action)), oldQuote].join('');
+    return proposedSummary ?? [closingLine(consensus(action)), closingLine(disagreement(action)), oldQuote].join('');
   };
   expect(engine.requestRoster(roomId).status).toBe(202);
   await engine.drain();
@@ -101,9 +102,35 @@ describe('用发言的播出顺序复核立场', () => {
     expect.soft(ended.snapshot.summary).not.toContain(oldQuote);
   });
 
+  it('同一讨论步先播出改口，再处理只引两条旧原话的提案', async () => {
+    const agree = consensus(venue);
+    const { ended } = await broadcast(fixture(), venue, [
+      first(venue), second(venue), say('manager', retraction, agree),
+    ]);
+    expect.soft(ended.publications).toEqual([]);
+    expect.soft(ended.snapshot.insights).toEqual([]);
+    expect.soft(ended.snapshot.summary).not.toContain(agree.text);
+  });
+
+  it('只收回支持也会终止共识，尚未说反对时不能发布分歧', async () => {
+    const agree = consensus(venue);
+    const dispute = disagreement(venue, [2, 4]);
+    const { ended } = await broadcast(fixture(), venue, [
+      first(venue), second(venue), record(agree), say('manager', '我收回对场馆提前开门的支持。'),
+      say('engineer', '请大家先核对两份记录。', dispute),
+    ]);
+    const [original, revision] = ended.publications;
+    expect.soft(ended.publications).toHaveLength(2);
+    expect.soft(revision).toMatchObject({ insightId: original.insightId, withdrawnBy: ended.snapshot.speeches[4].speechId });
+    expect.soft(ended.snapshot.insights.filter(item => !item.withdrawnBy)).toEqual([]);
+    expect.soft(ended.snapshot.summary).not.toContain(agree.text);
+    expect.soft(ended.snapshot.summary).not.toContain(dispute.text);
+  });
+
   it.each([
     ['改口谈另一项决定', venue, '我收回对提前售票的意见。我反对提前售票。'],
     ['相同动作、不同适用条件', '周六提前开门', '我收回对周日提前开门的意见。我反对周日提前开门。'],
+    ['不同条件前置', '周六提前开门', '周日，我反对提前开门。'],
     ['追问同一决定', venue, '场馆提前开门后，谁先到岗？'],
   ])('%s仍保留此前有据共识', async (_, action, later) => {
     const agree = consensus(action);
@@ -117,10 +144,36 @@ describe('用发言的播出顺序复核立场', () => {
     expect(ended.snapshot.summary).toContain(closingLine(agree));
   });
 
-  it('重新赞成后，先拒绝已经撤回的原引文，再用新的表态恢复共识', async () => {
+  it('前置相同的条件后明确改为反对，仍应修订原共识', async () => {
+    const action = '周六提前开门';
+    const agree = consensus(action);
+    const { ended } = await broadcast(fixture(), action, [
+      first(action), second(action), record(agree), say('manager', '周六，我反对提前开门。'),
+    ]);
+    expect(ended.publications).toHaveLength(2);
+    expect(ended.publications[1]).toMatchObject({ insightId: ended.publications[0].insightId,
+      withdrawnBy: ended.snapshot.speeches[4].speechId });
+    expect(ended.snapshot.insights).toEqual([ended.publications[1]]);
+    expect(ended.snapshot.summary).not.toContain(agree.text);
+  });
+
+  it('同一条发言里有两个决定时，只撤回另一项不应改变当前共识', async () => {
+    const action = '提前开门';
+    const agree = consensus(action);
+    const { ended } = await broadcast(fixture(), action, [
+      say('manager', '我支持提前开门。我支持延后闭馆。'), second(action), record(agree),
+      say('manager', '我收回对延后闭馆的支持。'),
+    ]);
+    expect(ended.publications).toHaveLength(1);
+    expect(ended.snapshot.insights).toEqual(ended.publications);
+    expect(ended.snapshot.insights[0]).not.toHaveProperty('withdrawnBy');
+    expect(ended.snapshot.summary).toContain(closingLine(agree));
+  });
+
+  it.each(['我赞同场馆提前开门。', '我支持场馆提前开门。'])('用“%s”重申后仅新引文能恢复共识', async renewed => {
     const agree = consensus(venue);
     const { live, ended, oldQuote } = await broadcast(fixture(), venue, [
-      first(venue), second(venue), record(agree), say('manager', retraction), say('manager', '我赞同场馆提前开门。'),
+      first(venue), second(venue), record(agree), say('manager', retraction), say('manager', renewed),
       say('engineer', '先请大家核对刚才的记录。', agree),
       say('manager', '值班名单周四最后确认。', consensus(venue, [5, 2])),
     ]);
@@ -133,15 +186,79 @@ describe('用发言的播出顺序复核立场', () => {
     expect(current[0]).toMatchObject({ text: agree.text,
       citations: [5, 2].map(index => ({ speechId: ended.snapshot.speeches[index].speechId })) });
     expect(ended.publications.at(-1)).toEqual(current[0]);
+    expect(current[0].citations.map(c => c.speechId)).not.toContain(ended.snapshot.speeches[1].speechId);
     expect(ended.snapshot.summary).toContain(closingLine(agree));
-    expect(ended.snapshot.summary).not.toContain(oldQuote);
+    if (renewed !== first(venue).text) expect(ended.snapshot.summary).not.toContain(oldQuote);
   });
 
-  it('撤回本身只作修订；后续可用乙的赞成和甲的新反对发布有据分歧', async () => {
+  it('纯撤回后重新赞成且未提议新洞察，主持人只能选现行原话收尾', async () => {
+    const f = fixture();
+    const agree = consensus(venue);
+    const withdrawn = '我收回对场馆提前开门的支持。';
+    const renewed = '我再次赞成场馆提前开门。';
+    const withdrawnQuote = f.guests[1].name + '说：“' + withdrawn + '”';
+    const { ended, oldQuote, summaryLines } = await broadcast(f, venue, [
+      first(venue), second(venue), record(agree), say('manager', withdrawn), say('manager', renewed),
+    ], withdrawnQuote);
+    expect.soft(ended.publications).toHaveLength(2);
+    expect.soft(ended.snapshot.insights.filter(item => !item.withdrawnBy)).toEqual([]);
+    for (const obsolete of [oldQuote, withdrawnQuote, closingLine(agree)]) {
+      expect.soft(summaryLines).not.toContain(obsolete);
+      expect.soft(ended.snapshot.summary).not.toContain(obsolete);
+    }
+    for (const current of [f.guests[1].name + '说：“' + renewed + '”', f.guests[2].name + '说：“' + second(venue).text + '”']) {
+      expect.soft(summaryLines).toContain(current);
+      expect.soft(ended.snapshot.summary).toContain(current);
+    }
+  });
+
+  it('恢复已播出改口、尚未收尾的旧房，只追加一次修订并重审总结供选', async () => {
+    const f = fixture();
+    const agree = consensus(venue);
+    const roomId = f.room({ topic: '是否应该场馆提前开门？' });
+    f.addSpeech(roomId, { id: 'old-a', speakerId: 'manager', text: first(venue).text });
+    f.addSpeech(roomId, { id: 'old-b', speakerId: 'engineer', text: second(venue).text });
+    transaction(f.db, () => appendInsight(f.db, roomId, {
+      kind: agree.kind, text: agree.text, sourceIds: ['old-a', 'old-b'],
+    }));
+    // The old publisher committed the reversal and its checkpoint before exiting.
+    f.addSpeech(roomId, { id: 'reversal', speakerId: 'manager', text: retraction });
+    f.db.prepare("UPDATE rooms SET step_limit = 3, checkpoint_json = json_set(checkpoint_json, '$.round', 3) WHERE id = ?")
+      .run(roomId);
+    const before = readPublic(f.filename, roomId);
+    expect(before.publications).toHaveLength(1);
+    const [original] = before.publications;
+    expect(original).not.toHaveProperty('withdrawnBy');
+    const oldQuote = f.guests[1].name + '说：“' + first(venue).text + '”';
+    f.model.proposals.summary = closingLine(agree) + oldQuote;
+    const engine = createEngine({ db: f.db, model: f.model, log() {} });
+    engine.recover();
+    await engine.drain();
+    engine.recover();
+    await engine.drain();
+
+    const after = readPublic(f.filename, roomId);
+    expect(after.snapshot.state).toBe('ended');
+    expect(after.events.slice(0, before.events.length)).toEqual(before.events);
+    expect.soft(after.publications).toHaveLength(2);
+    const revision = after.publications[1];
+    expect.soft(revision).toMatchObject({ insightId: original.insightId, withdrawnBy: 'reversal' });
+    expect.soft(after.snapshot.insights).toEqual([revision]);
+    expect(after.events.filter(e => e.event === 'room.ended').map(e => e.data.summary)).toEqual([after.snapshot.summary]);
+    expect(f.model.calls.summary).toHaveLength(1);
+    expect.soft(f.model.calls.summary[0].summaryLines).not.toContain(closingLine(agree));
+    expect.soft(f.model.calls.summary[0].summaryLines).not.toContain(oldQuote);
+    expect.soft(after.snapshot.summary).not.toContain(agree.text);
+    expect.soft(after.snapshot.summary).not.toContain(oldQuote);
+  });
+
+  it.each([
+    retraction, '我改主意了。我反对场馆提前开门。', '我原先支持场馆提前开门，现在我反对场馆提前开门。',
+  ])('“%s”触发修订，收到有据提案后才能发布分歧', async changed => {
     const agree = consensus(venue);
     const dispute = disagreement(venue, [2, 4]);
     const { live, ended } = await broadcast(fixture(), venue, [
-      first(venue), second(venue), record(agree), say('manager', retraction),
+      first(venue), second(venue), record(agree), say('manager', changed),
       say('engineer', '下次再对照实际到馆人数。', dispute),
     ]);
     expect.soft(live[4].publications.map(item => item.kind)).not.toContain('disagreement');

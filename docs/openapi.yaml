@@ -203,6 +203,8 @@ paths:
                   $ref: '#/components/examples/AfterSnapshotStream'
                 reconnect:
                   $ref: '#/components/examples/ReconnectStream'
+                withdrawal:
+                  $ref: '#/components/examples/WithdrawnInsightStream'
         '204':
           description: 此房间已结束且当前游标已读到末尾。EventSource 停止重连。
         '400':
@@ -419,6 +421,9 @@ components:
           uniqueItems: true
           items: { $ref: '#/components/schemas/Citation' }
           description: 引用至少两条本房已播原话。分歧须来自不同嘉宾。所有来源的 seq 均早于本洞察。
+        withdrawnBy:
+          $ref: '#/components/schemas/Id'
+          description: 出现该字段表示本版已撤回，值为使引文失效的本房已播发言 ID。保留原正文、种类和引用以供回看。客户端以同一 insightId 的最新版本展示状态；新证据支持的有效版本省略此字段。
         seq: { $ref: '#/components/schemas/Seq', description: 本房 insight.published 的事件序号。 }
     Snapshot:
       type: object
@@ -600,6 +605,14 @@ components:
         id: 14
         event: room.ended
         data: {"roomId":"room-a","summary":"运营建议试行两周，财务希望先核算两小时晚班的成本。双方尚未商定开始日期。"}
+
+    WithdrawnInsightStream:
+      summary: 改口原话已播后，给原共识追加一个撤回版本
+      description: 观众已收到 T21 的改口原话。这里推送 I19 的最新版本，旧版本以及 T11、T15 仍可回放。
+      value: |+
+        id: 23
+        event: insight.published
+        data: {"roomId":"room-c","insight":{"insightId":"I19","kind":"consensus","text":"双方支持场馆提前开门。","citations":[{"speechId":"T11"},{"speechId":"T15"}],"withdrawnBy":"T21","seq":23}}
 
     ReconnectStream:
       summary: A 场旧连接携带 Last-Event-ID 9，补收 10 至 14

@@ -29,6 +29,7 @@ export interface Insight {
   kind: 'disagreement' | 'consensus'
   text: string
   citations: Citation[]
+  withdrawnBy?: string
   seq: number
 }
 
@@ -75,16 +76,22 @@ export function publicGuest({ guestId, role, name, occupation, title, stance, co
 
 export function validSources(room: Snapshot, insight: Insight): boolean {
   const sources = new Set<string>()
-  const speakers = new Set<string>()
+  const firstSourceBySpeaker = new Map<string, number>()
   for (const citation of insight.citations) {
     if (Object.keys(citation).some((key) => key !== 'speechId') || sources.has(citation.speechId))
       return false
     const speech = room.speeches.find((entry) => entry.speechId === citation.speechId)
     if (!speech || speech.seq >= insight.seq) return false
     sources.add(speech.speechId)
-    speakers.add(speech.guestId)
+    firstSourceBySpeaker.set(speech.guestId, Math.min(firstSourceBySpeaker.get(speech.guestId) ?? Infinity, speech.seq))
   }
-  return sources.size >= 2 && speakers.size >= 2
+  if (insight.withdrawnBy !== undefined) {
+    const revision = room.speeches.find(speech => speech.speechId === insight.withdrawnBy)
+    if (!revision || revision.seq >= insight.seq) return false
+    const citedSeq = firstSourceBySpeaker.get(revision.guestId)
+    if (citedSeq === undefined || revision.seq <= citedSeq) return false
+  }
+  return sources.size >= 2 && firstSourceBySpeaker.size >= 2
 }
 
 // A model can accidentally put its whole response object inside the summary string.
@@ -147,7 +154,7 @@ export function applyEvent(room: Snapshot, frame: RoomEvent): Snapshot {
     }
     case 'insight.published': {
       const { insight } = frame.data
-      const { insightId, kind, text, seq } = insight
+      const { insightId, kind, text, seq, withdrawnBy } = insight
       if (
         room.state !== 'live' ||
         seq !== cursor ||
@@ -155,9 +162,16 @@ export function applyEvent(room: Snapshot, frame: RoomEvent): Snapshot {
       )
         return room
       if (!validSources(room, insight)) return room
+      if (withdrawnBy !== undefined) {
+        const original = room.insights.find(item => item.insightId === insightId)
+        if (!original || original.withdrawnBy !== undefined || original.kind !== kind || original.text !== text ||
+          original.citations.length !== insight.citations.length ||
+          !original.citations.every((source, i) => source.speechId === insight.citations[i].speechId)) return room
+      }
       const citations = insight.citations.map(({ speechId }) => ({ speechId }))
       const previous = room.insights.filter((item) => item.insightId !== insightId)
-      return { ...room, cursor, insights: [...previous, { insightId, kind, text, citations, seq }] }
+      const published = { insightId, kind, text, citations, seq, ...(withdrawnBy === undefined ? {} : { withdrawnBy }) }
+      return { ...room, cursor, insights: [...previous, published] }
     }
     case 'room.ended': {
       const { summary } = frame.data

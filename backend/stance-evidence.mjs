@@ -1,6 +1,6 @@
 // Treat the action and its qualifications as one literal. Overlap on a noun such
 // as “售票” cannot turn “暂停售票” into “恢复售票”.
-const stance = /^(?:但(?:是)?|不过|所以|因此)?(?:我(?:们)?|本人)?(?:个人|也|更|仍然|仍)?(不(?:赞成|赞同|支持|同意|主张|建议|应当|应该)|反对|拒绝|赞同|赞成|支持|同意|主张|建议|倾向于?|选择|坚持|认为|应当|应该|必须)(.+)$/u;
+const stance = /^(?:但(?:是)?|不过|所以|因此)?(?:我(?:们)?|本人)?(?:个人|也|更|仍然|仍|现在|重新|再次|转而|改为){0,2}(不(?:赞成|赞同|支持|同意|主张|建议|应当|应该)|反对|拒绝|赞同|赞成|支持|同意|主张|建议|倾向于?|选择|坚持|认为|应当|应该|必须)(.+)$/u;
 const collective = /^(?:双方|两方|两人|两位(?:专家|嘉宾)?|两名(?:专家|嘉宾))(?:一致|共同|均|都)?/u;
 const qualifier = /如果|倘若|只有|除非|若|仅|前提|一旦|只要|只在|只限|限于|为限|除外|例外|必须|条件|上周|先前|原先|过去|曾经|现在|改口|撤回|更正|收回|改为|其实/u;
 const segmenter = new Intl.Segmenter('zh', { granularity: 'word' });
@@ -9,9 +9,33 @@ const compact = text => text.replace(/\s+/gu, '').replace(/[。！？!?]+$/u, ''
 
 // Preserve quoted titles as opaque literals, including any internal question
 // marks. They cannot introduce a first-person declaration on someone else's behalf.
-function literal(text) {
-  return compact(text.replace(/“([^”]*)”|「([^」]*)」|《([^》]*)》|"([^"]*)"/gu,
-    match => '〈' + Buffer.from(match.slice(1, -1)).toString('hex') + '〉'));
+function maskQuotes(text) {
+  return text.replace(/“[^”]*”|「[^」]*」|『[^』]*』|《[^》]*》|"[^"]*"/gu,
+    match => '〈' + Buffer.from(match.slice(1, -1)).toString('hex') + '〉');
+}
+
+const literal = text => compact(maskQuotes(text));
+
+// A named withdrawal identifies its own scope. In “我收回刚才的意见。我反对 X。”
+// the second sentence identifies X; without a second sentence the referent
+// must be resolved from this speaker's preceding, unambiguous position.
+function withdrawal(text) {
+  const first = maskQuotes(text).trim().match(/^([^，,。；;！？!?]+)(?:[，,。；;！!]\s*|$)(.*)$/su);
+  if (!first) return;
+  const [, sentence, remainder] = first;
+  if (/^我(?:改(?:变)?(?:了)?主意了?|改口了)$/u.test(sentence)) return { remainder };
+  if (/^我(?:原先|原本|原来|之前|此前|以前|曾经|过去)/u.test(sentence)) {
+    const current = remainder.match(/^(?:但(?:是)?|不过)?(?:我(?:现在|如今|目前)|(?:现在|如今|目前)(?:我)?)(.+)$/u);
+    if (current) return { remainder: '我' + current[1] };
+  }
+  const target = sentence.match(/^我(?:们)?(?:现在|正式)?(?:撤回|收回)(?:了)?(?:我)?(?:刚才|之前|此前|先前|原来)?(?:的)?(.*)$/u)?.[1];
+  if (target !== undefined) {
+    if (/^(?:看法|立场|意见|观点|主张|表态|建议|说法)$/u.test(target)) return { remainder };
+    const named = target.match(/^(?:对|关于)?(.+?)的(支持|赞成|赞同|反对|意见|立场|建议|主张|表态)$/u);
+    if (named) return { action: named[1], sign: named[2] === '反对' ? -1 : /意见|立场|表态/u.test(named[2]) ? 0 : 1, remainder };
+  }
+  const ceased = sentence.match(/^我(?:现在)?不再(支持|赞成|赞同|反对)(.+)$/u);
+  if (ceased) return { action: ceased[2], sign: ceased[1] === '反对' ? -1 : 1, remainder };
 }
 
 function position(clause) {
@@ -24,11 +48,21 @@ function position(clause) {
 
 function positions(text, topic) {
   const statements = [];
-  const raw = literal(text);
+  const words = withdrawal(text)?.remainder ?? maskQuotes(text);
+  // Keep a terminal question mark: a tentative “我反对 X？” is not a vote.
+  const raw = words.replace(/\s+/gu, '').replace(/[。！!]+$/u, '');
+  if (!raw) return statements;
+  // A condition before the comma is part of the action. Preserve it verbatim
+  // so that “周六，我赞成开门” can only support a claim scoped to 周六.
+  const scoped = raw.match(/^([^，,。；;！？!?]+)[，,]((?:我(?:们)?|本人)[^，,。；;！？!?]+)$/u);
+  if (scoped && /^(?:在|当|如果|若|只有|仅|除非|一旦)|时$|期间$|季$|假$|周[一二三四五六日天末]$|星期[一二三四五六日天]$/u.test(scoped[1])) {
+    const vote = position(scoped[2]);
+    if (vote) statements.push({ ...vote, action: scoped[1] + vote.action });
+  }
   // A qualification can precede or follow the declaration. Only the single
   // inline form is unambiguous here; leave multi-clause qualifications to the speakers.
   const complete = position(raw);
-  if (complete) statements.push(complete);
+  if (complete && !/[？?]/u.test(raw)) statements.push(complete);
   if (/[，,。；;]/u.test(raw) && (qualifier.test(raw) || /[，,。](?:但|不过)/u.test(raw))) {
     const offer = raw.match(/^([^，,。；;]+)可以。([^，,。；;]+)(?:必须|应当|应该).+$/u);
     if (offer && !qualifier.test(offer[1]) && !offer[2].includes(offer[1])) statements.push({ action: offer[1], sign: 1, force: 2 });
@@ -70,6 +104,67 @@ function sameAction(action, target, topic) {
   const noun = topic.match(/^([^，,。？！?]{2,10}?)(?:的|是否|能否|应当|应该|要不要|何时)/u)?.[1];
   return noun?.length >= 2 && !/时|前|后|若|不|周|日|月|季|期|节/u.test(noun)
     && (action === noun + target || target === noun + action);
+}
+
+// A whole sentence and its reason can both be recognized by the publication
+// parser. For chronology use the independently stated actions when available.
+function distinctVotes(text, topic) {
+  const votes = positions(text, topic);
+  const clauses = votes.filter(vote => !/[，,。；;！？!?]/u.test(vote.action));
+  return [...new Map((clauses.length ? clauses : votes).map(vote => [vote.sign + ':' + vote.action, vote])).values()];
+}
+
+function citedVotes(insight, source, topic) {
+  const votes = distinctVotes(source.text, topic);
+  if (!insight) return votes;
+  const claim = literal(insight.text);
+  if (insight.kind === 'consensus') {
+    const body = claim.replace(collective, '');
+    const action = position(body)?.action ?? body;
+    return votes.filter(vote => sameAction(vote.action, action, topic));
+  }
+  if (votes.length === 1) return votes;
+  const mentioned = claim.match(disagreement)?.[1]?.replace(/是否|要不要/u, '');
+  return votes.filter(vote => (mentioned && sameAction(vote.action, mentioned, topic)) || claim.includes(vote.action));
+}
+
+// A published source stays superseded after the speaker returns to the old
+// position. Only a citation to the later endorsement can establish it anew.
+export function supersedingSpeech(insight, sources, speeches, topic) {
+  const references = sources.map(source => ({ source, votes: citedVotes(insight, source, topic) }));
+  const previousBySpeaker = new Map();
+  for (const speech of speeches) {
+    const referencesBySpeaker = references.filter(({ source }) => source.guestId === speech.guestId);
+    if (!referencesBySpeaker.length) continue;
+    const votes = distinctVotes(speech.text, topic);
+    const change = withdrawal(speech.text);
+    let withdrawn = [];
+    if (change?.action) {
+      withdrawn = [{ action: change.action, sign: change.sign }];
+    } else if (change) {
+      if (change.remainder) {
+        withdrawn = votes.map(vote => ({ action: vote.action, sign: 0 }));
+      } else {
+        const previous = previousBySpeaker.get(speech.guestId);
+        if (previous?.length === 1) withdrawn = previous;
+      }
+    }
+    for (const reference of referencesBySpeaker) {
+      // A bare withdrawal is itself a historical quote. Once its speaker
+      // takes a new stand on that action it must leave the closing shortlist.
+      if (!insight && speech.seq === reference.source.seq && change && !votes.length) {
+        reference.votes = withdrawn.map(vote => ({ action: vote.action, sign: 0, force: 0 }));
+      }
+      if (speech.seq <= reference.source.seq) continue;
+      for (const old of reference.votes) {
+        const latest = votes.filter(vote => sameAction(vote.action, old.action, topic));
+        const reversed = latest.length && latest.every(vote => vote.sign !== old.sign);
+        const revoked = withdrawn.some(vote => (!vote.sign || vote.sign === old.sign) && sameAction(vote.action, old.action, topic));
+        if (reversed || revoked) return speech;
+      }
+    }
+    if (change || votes.length) previousBySpeaker.set(speech.guestId, votes);
+  }
 }
 
 function groups(sources) {

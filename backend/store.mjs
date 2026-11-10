@@ -68,6 +68,19 @@ export function replayEvents(db, roomId, after) {
     .map(row => ({ id: row.seq, event: row.type, data: JSON.parse(row.payload_json) }));
 }
 
+// The row points to its latest immutable publication. Old events have no withdrawal marker.
+export function readInsights(db, roomId) {
+  const rows = db.prepare(`SELECT i.id AS insightId, i.kind, i.text, i.seq,
+      json_extract(e.payload_json, '$.insight.withdrawnBy') AS withdrawnBy
+    FROM insights i JOIN events e ON e.room_id = i.room_id AND e.seq = i.seq
+    WHERE i.room_id = ? ORDER BY i.seq`).all(roomId);
+  const citations = db.prepare(`SELECT speech_id AS speechId FROM citations
+    WHERE room_id = ? AND insight_id = ? ORDER BY position`);
+  return rows.map(({ withdrawnBy, ...insight }) => ({
+    ...insight, citations: citations.all(roomId, insight.insightId), ...(withdrawnBy ? { withdrawnBy } : {}),
+  }));
+}
+
 // Run all reads inside one snapshot, including the high-water mark.
 export function readSnapshot(db, roomId) {
   return transaction(db, () => {
@@ -82,11 +95,7 @@ export function readSnapshot(db, roomId) {
       .map(({ occupation, ...guest }) => occupation ? { ...guest, occupation } : guest);
     const speeches = db.prepare(`SELECT id AS speechId, guest_id AS guestId, text, seq
         FROM published_speeches WHERE room_id = ? ORDER BY seq`).all(roomId);
-    const insights = db.prepare(`SELECT id AS insightId, kind, text, seq
-        FROM insights WHERE room_id = ? ORDER BY seq`).all(roomId);
-    const findCitations = db.prepare(`SELECT speech_id AS speechId FROM citations
-        WHERE room_id = ? AND insight_id = ? ORDER BY position`);
-    for (const insight of insights) insight.citations = findCitations.all(roomId, insight.insightId);
+    const insights = readInsights(db, roomId);
     return { ...publicRoom, guests, speeches, insights, cursor: cursor(db, roomId) };
   }, 'BEGIN');
 }

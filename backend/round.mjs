@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { callModel } from './gateway.mjs';
-import { appendInsight, invalidInsightSource } from './insights.mjs';
+import { invalidInsightSource, updateRoomInsights } from './insights.mjs';
+import { supersedingSpeech } from './stance-evidence.mjs';
 import { cursor, emit, publishSpeech, readSnapshot, transaction } from './store.mjs';
 
 const focusByIntent = {
@@ -8,13 +9,14 @@ const focusByIntent = {
   jump_in: '回答现场问题', supplement: '补充已有发言', rebut: '回应不同意见',
 };
 
-function classifyCandidate(candidate, guests, transcript) {
+function classifyCandidate(candidate, guests, transcript, topic) {
   const guest = guests.find(item => item.guestId === candidate.speakerId);
   if (guest?.role !== 'expert') return 'invalid';
   if (candidate.intent === 'silent') return 'silent';
   if (!candidate.replyTo && candidate.intent !== 'jump_in') return 'invalid';
   if (candidate.replyTo && !transcript.some(s => s.speechId === candidate.replyTo)) return 'invalid';
-  if (transcript.some(s => s.guestId === candidate.speakerId && s.text === candidate.text)) return 'invalid';
+  const lastIdentical = transcript.findLast(s => s.guestId === candidate.speakerId && s.text === candidate.text);
+  if (lastIdentical && !supersedingSpeech(null, [lastIdentical], transcript, topic)) return 'invalid';
   return 'not_selected';
 }
 
@@ -30,9 +32,9 @@ function selectSpeaker(candidates, transcript) {
 }
 
 // Pure decision. No database writes or event delivery occur while comparing offers.
-function adjudicateCandidates(proposals, guests, transcript) {
+function adjudicateCandidates(proposals, guests, transcript, topic) {
   const candidates = proposals.candidates.map(c => ({
-    ...c, decision: classifyCandidate(c, guests, transcript),
+    ...c, decision: classifyCandidate(c, guests, transcript, topic),
   }));
   let selected = selectSpeaker(candidates, transcript);
   if (proposals.hostFollowUp) {
@@ -90,19 +92,20 @@ export async function runDiscussionRound(db, model, roomId, options = {}) {
     .get(roomId);
   if (step >= snapshot.stepLimit) return;
   const transcript = snapshot.speeches.slice(-12);
+  const activeInsights = snapshot.insights.filter(insight => !insight.withdrawnBy);
   const proposals = await callModel({ ...options, db, model }, 'discussion', {
-    roomId, topic: snapshot.topic, guests: snapshot.guests, transcript, insights: snapshot.insights,
+    roomId, topic: snapshot.topic, guests: snapshot.guests, transcript, insights: activeInsights,
   });
   options.signal?.throwIfAborted();
 
   // Include sources already visible in a previous insight even if the speech just left the window.
   const visibleIds = new Set(transcript.map(s => s.speechId));
-  for (const insight of snapshot.insights) {
+  for (const insight of activeInsights) {
     for (const citation of insight.citations) visibleIds.add(citation.speechId);
   }
   if (proposals.insights.some(i => i.sourceIds.some(id => !visibleIds.has(id)))) throw invalidInsightSource();
 
-  const { candidates, selected } = adjudicateCandidates(proposals, snapshot.guests, transcript);
+  const { candidates, selected } = adjudicateCandidates(proposals, snapshot.guests, transcript, snapshot.topic);
 
   return transaction(db, () => {
     if (cursor(db, roomId) !== snapshot.cursor) return;
@@ -111,6 +114,6 @@ export async function runDiscussionRound(db, model, roomId, options = {}) {
       .run(step + 1, roomId, step);
     if (!claim.changes) return;
     publishSelection(db, roomId, snapshot.cursor, step + 1, candidates, selected);
-    for (const insight of proposals.insights) appendInsight(db, roomId, insight);
+    updateRoomInsights(db, roomId, snapshot.insights, proposals.insights);
   });
 }

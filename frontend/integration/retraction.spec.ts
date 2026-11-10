@@ -44,7 +44,7 @@ for (const { name, early, topic, action } of cases) {
           insights.push({ kind: 'disagreement', text: dispute, sourceIds: [transcript[4].speechId, transcript[2].speechId] })
         }
         return {
-          candidates: [{ id: 'c-' + step, speakerId: ['1','2','2','1','2','1'][step - 1], intent: 'rebut',
+          candidates: [{ id: 'c-' + step, speakerId: ['1', '2', '2', '1', '2', '1'][step - 1], intent: 'rebut',
             replyTo: transcript.at(-1).speechId, text: turns[step - 1] }], hostFollowUp: null, insights,
         }
       },
@@ -66,15 +66,15 @@ for (const { name, early, topic, action } of cases) {
       if (early) await expect(page.getByRole('heading', { name: '共识', exact: true })).toBeVisible()
       else await expect(page.locator('.studio-insight')).toHaveCount(0)
 
-      next[3].resolve()
-      await expect(page.getByTestId('speech-body').last()).toHaveText(reversal)
-      next[4].resolve()
-      await expect(page.getByTestId('speech-body').last()).toHaveText(turns[4])
-      // Assert while the sixth step is paused; no new disagreement has yet been proposed.
       const checkHeadings = async (viewer: Page, expected: string[]) => {
-        await expect.soft(viewer.locator('.studio-kind')).toHaveText(expected, { timeout: 800 })
+        await expect.soft(viewer.locator('.studio-kind')).toHaveText(expected)
       }
       const afterChange = early ? ['共识已撤回'] : []
+      next[3].resolve()
+      await expect(page.getByTestId('speech-body').last()).toHaveText(reversal)
+      await checkHeadings(page, afterChange)
+      next[4].resolve()
+      await expect(page.getByTestId('speech-body').last()).toHaveText(turns[4])
       await checkHeadings(page, afterChange)
       const refreshed = await context.newPage()
       await refreshed.goto(page.url())
@@ -95,29 +95,31 @@ for (const { name, early, topic, action } of cases) {
       expect.soft(snap.summary, '结束快照').toBe(expectedSummary)
       expect.soft(publicFrame(frames.find(frame => frame.event === 'room.ended')!).data.summary).toBe(expectedSummary)
 
+      await test.info().attach('published-versions', {
+        contentType: 'application/json',
+        body: JSON.stringify({
+          topic, change: { speechId: idOf(reversal), text: reversal },
+          versions: publications, summary: snap.summary, cursor: snap.cursor,
+        }, null, 2),
+      })
+
       for (const viewer of [page, refreshed]) {
         if (viewer === refreshed) await viewer.reload()
         await expect(viewer.locator('.studio-summary p')).toBeVisible()
-        await expect.soft(viewer.locator('.studio-summary p')).toHaveText(expectedSummary, { timeout: 800 })
+        await expect.soft(viewer.locator('.studio-summary p')).toHaveText(expectedSummary)
         await checkHeadings(viewer, finalHeadings)
         if (early) {
           const history = viewer.locator('.studio-insight').filter({ has: viewer.getByRole('heading', { name: '共识已撤回' }) })
-          await expect.soft(history.getByRole('button', { name: '查看撤回原话' })).toHaveCount(1, { timeout: 800 })
-          if (await history.count()) {
-            await history.getByRole('button', { name: '查看撤回原话' }).press('Enter')
-            await expect(viewer.locator('article:focus')).toHaveId('speech-' + idOf(reversal))
-            await history.getByRole('button', { name: '查看甲方原话' }).press('Enter')
-            await expect(viewer.locator('article:focus')).toHaveId('speech-' + idOf(turns[0]))
-          }
+          await history.getByRole('button', { name: '查看撤回原话' }).press('Enter')
+          await expect(viewer.locator('article:focus')).toHaveId('speech-' + idOf(reversal))
+          await history.getByRole('button', { name: '查看甲方原话' }).press('Enter')
+          await expect(viewer.locator('article:focus')).toHaveId('speech-' + idOf(turns[0]))
         }
         const current = viewer.locator('.studio-insight').filter({ hasText: dispute })
-        await expect.soft(current).toHaveCount(1, { timeout: 800 })
-        if (await current.count()) {
-          for (const [side, quote] of [['甲方', reversal], ['乙方', turns[1]]]) {
-            await current.getByRole('button', { name: '查看' + side + '原话' }).press('Enter')
-            await expect(viewer.locator('article:focus')).toHaveId('speech-' + idOf(quote))
-            await expect(viewer.locator('article:focus').getByTestId('speech-body')).toHaveText(quote)
-          }
+        for (const [side, quote] of [['甲方', reversal], ['乙方', turns[1]]]) {
+          await current.getByRole('button', { name: '查看' + side + '原话' }).press('Enter')
+          await expect(viewer.locator('article:focus')).toHaveId('speech-' + idOf(quote))
+          await expect(viewer.locator('article:focus').getByTestId('speech-body')).toHaveText(quote)
         }
       }
     } finally {
