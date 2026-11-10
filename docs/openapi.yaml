@@ -320,7 +320,7 @@ components:
       description: 待机、举手准备发言、发言中、本次发言结束。
     Focus:
       oneOf: [{ $ref: '#/components/schemas/Text' }, { type: 'null' }]
-      description: 可公开给观众的关注点。暂无内容时为 null。
+      description: 可公开给观众的关注点。finished 状态保留上一轮已公开的关注点，旧数据或暂无内容时为 null。
     Failure:
       type: object
       additionalProperties: false
@@ -375,7 +375,8 @@ components:
         guestId: { $ref: '#/components/schemas/Id' }
         role: { type: string, enum: [host, expert] }
         name: { $ref: '#/components/schemas/Text' }
-        title: { $ref: '#/components/schemas/Text', description: 公开职业或头衔。 }
+        occupation: { $ref: '#/components/schemas/Text', description: 公开职业。较早的阵容或仅有头衔时省略。 }
+        title: { $ref: '#/components/schemas/Text', description: 公开头衔。没有职业字段时用此项标识嘉宾。 }
         stance: { $ref: '#/components/schemas/Text' }
         color: { type: string, minLength: 7, maxLength: 7, pattern: '^#[0-9a-fA-F]{6}$' }
         state: { $ref: '#/components/schemas/GuestState' }

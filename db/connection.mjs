@@ -25,6 +25,14 @@ export function initializeSchema(db) {
   const schema = readFileSync(new URL('./schema.sql', import.meta.url), 'utf8');
   try {
     db.exec(schema);
+    // CREATE TABLE IF NOT EXISTS preserves earlier room databases. Serialize the
+    // version check and ALTER; two initializers may point at the same local file.
+    db.exec('BEGIN IMMEDIATE');
+    if (!db.prepare('PRAGMA table_info(guests)').all().some(col => col.name === 'occupation')) {
+      db.exec(`ALTER TABLE guests ADD COLUMN occupation TEXT
+        CHECK (length(trim(occupation)) > 0 AND instr(occupation, char(0)) = 0)`);
+    }
+    db.exec('COMMIT');
     db.exec(readFileSync(new URL('./model-schema.sql', import.meta.url), 'utf8'));
   } catch (error) {
     if (db.isTransaction) db.exec('ROLLBACK');

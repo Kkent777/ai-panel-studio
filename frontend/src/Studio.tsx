@@ -18,7 +18,6 @@ import './studio.css'
 
 type StudioProps = {
   snapshot: Snapshot
-  occupations: Record<string, string>
   controls: ReactNode
 }
 type Guest = Snapshot['guests'][number]
@@ -50,7 +49,8 @@ function Avatar({ guest }: { guest: Guest }) {
   )
 }
 
-function GuestCard({ guest, occupation }: { guest: Guest; occupation?: string }) {
+function GuestCard({ guest }: { guest: Guest }) {
+  const { occupation } = guest
   return (
     <article
       className="studio-guest"
@@ -73,7 +73,7 @@ function GuestCard({ guest, occupation }: { guest: Guest; occupation?: string })
       <p className="studio-stance">{guest.stance}</p>
       {guest.focus && (
         <p className="studio-guest-focus" data-testid="guest-focus">
-          <strong>关注</strong>
+          <strong>{guest.state === 'finished' ? '上次发言关注' : '关注'}</strong>
           {guest.focus}
         </p>
       )}
@@ -92,7 +92,7 @@ function PanelHeading({ pane, count }: { pane: Pane; count: number }) {
   )
 }
 
-function StudioRoom({ snapshot, occupations, controls }: StudioProps) {
+function StudioRoom({ snapshot, controls }: StudioProps) {
   const [pane, setPane] = useState<Pane>('transcript')
   const [review, setReview] = useState<Review | null>(null)
   const [jump, setJump] = useState<Jump | null>(null)
@@ -230,7 +230,7 @@ function StudioRoom({ snapshot, occupations, controls }: StudioProps) {
             aria-label="嘉宾资料"
           >
             {guests.map((guest) => (
-              <GuestCard key={guest.guestId} guest={guest} occupation={occupations[guest.guestId]} />
+              <GuestCard key={guest.guestId} guest={guest} />
             ))}
             {!guests.length && <p className="studio-empty">嘉宾阵容正在准备。</p>}
           </div>
@@ -270,7 +270,7 @@ function StudioRoom({ snapshot, occupations, controls }: StudioProps) {
                     <Avatar guest={guest} />
                     <strong id={`${anchor}-name`}>{guest.name}</strong>
                     <span className="studio-speech-job" id={`${anchor}-job`}>
-                      {occupations[guest.guestId] || guest.title}
+                      {guest.occupation || guest.title}
                     </span>
                     <span className="studio-speech-id">
                       {selected && <Bookmark size={13} aria-label="当前引用" />}

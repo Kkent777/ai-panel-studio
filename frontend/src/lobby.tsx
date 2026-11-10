@@ -348,7 +348,6 @@ export function Composer({
 export function Confirmation({
   topic,
   guests,
-  occupations,
   notice,
   state,
   busy,
@@ -358,7 +357,6 @@ export function Confirmation({
 }: {
   topic: string
   guests: Guest[]
-  occupations: Record<string, string>
   notice: string
   state: RoomCard['state']
   busy: boolean
@@ -404,8 +402,8 @@ export function Confirmation({
                     <span className="role-tag">{g.role === 'host' ? '主持人' : '专家'}</span>
                   </div>
                   <p>
-                    {occupations[g.guestId] && occupations[g.guestId] !== g.title
-                      ? occupations[g.guestId] + ' · '
+                    {g.occupation && g.occupation !== g.title
+                      ? g.occupation + ' · '
                       : ''}
                     {g.title}
                   </p>

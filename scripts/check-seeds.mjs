@@ -47,8 +47,8 @@ function verifyScenario(db, seed) {
   assert.deepEqual(JSON.parse(row.checkpoint_json), {});
   assert.match(row.owner_token_hash, /^[a-f0-9]{64}$/);
   const events = db.prepare('SELECT seq, type, payload_json FROM events WHERE room_id = ? ORDER BY seq').all(id);
-  const roster = guests.map(({ id: guestId, role, name, title, stance, color }) =>
-    ({ guestId, role, name, title, stance, color, state: 'idle', focus: null }));
+  const roster = guests.map(({ id: guestId, role, name, occupation, title, stance, color }) =>
+    ({ guestId, role, name, occupation, title, stance, color, state: 'idle', focus: null }));
   assert.deepEqual(events.map(e => [e.seq, e.type, JSON.parse(e.payload_json)]), [
     [1, 'room.state', { roomId: id, state: 'draft' }],
     [2, 'room.state', { roomId: id, state: 'generating' }],

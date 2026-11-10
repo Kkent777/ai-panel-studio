@@ -154,7 +154,6 @@ export function RemoteRoom({ id, view, card }: { id: string; view: 'studio' | 'c
       <Confirmation
         topic={snapshot.topic}
         guests={snapshot.guests}
-        occupations={{}}
         notice=""
         state={snapshot.failure?.stage === 'live' ? 'live' : snapshot.state}
         busy={busy}
@@ -166,7 +165,6 @@ export function RemoteRoom({ id, view, card }: { id: string; view: 'studio' | 'c
   return (
     <Studio
       snapshot={snapshot}
-      occupations={{}}
       controls={
         error ? (
           <button className="button plain" onClick={() => setAttempt((a) => a + 1)}>

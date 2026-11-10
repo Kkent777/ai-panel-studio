@@ -5,6 +5,7 @@ export interface Guest {
   guestId: string
   role: 'host' | 'expert'
   name: string
+  occupation?: string
   title: string
   stance: string
   color: string
@@ -68,8 +69,8 @@ export type RoomEvent =
   | EventFrame<'room.failed', { failure: Failure }>
 
 // A local seed also contains editorial fields. Only the wire-format roster is public.
-export function publicGuest({ guestId, role, name, title, stance, color, state, focus }: Guest): Guest {
-  return { guestId, role, name, title, stance, color, state, focus }
+export function publicGuest({ guestId, role, name, occupation, title, stance, color, state, focus }: Guest): Guest {
+  return { guestId, role, name, ...(occupation ? { occupation } : {}), title, stance, color, state, focus }
 }
 
 export function validSources(room: Snapshot, insight: Insight): boolean {

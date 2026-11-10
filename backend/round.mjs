@@ -58,7 +58,7 @@ function publishSelected(db, roomId, choice) {
   setGuestState(db, roomId, choice.speakerId, 'ready', focus);
   setGuestState(db, roomId, choice.speakerId, 'speaking', focus);
   publishSpeech(db, roomId, { id: speechId, speakerId: choice.speakerId, text: choice.text });
-  setGuestState(db, roomId, choice.speakerId, 'finished', null);
+  setGuestState(db, roomId, choice.speakerId, 'finished', focus);
   return speechId;
 }
 

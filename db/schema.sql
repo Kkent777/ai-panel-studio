@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS guests (
     id       TEXT NOT NULL CHECK (length(id) > 0),
     role     TEXT NOT NULL CHECK (role IN ('host', 'expert')),
     name     TEXT NOT NULL CHECK (length(trim(name)) > 0 AND instr(name, char(0)) = 0),
+    occupation TEXT CHECK (length(trim(occupation)) > 0 AND instr(occupation, char(0)) = 0),
     title    TEXT NOT NULL CHECK (length(trim(title)) > 0 AND instr(title, char(0)) = 0),
     stance   TEXT NOT NULL CHECK (length(trim(stance)) > 0 AND instr(stance, char(0)) = 0),
     color    TEXT NOT NULL CHECK (color GLOB '#[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]'),
