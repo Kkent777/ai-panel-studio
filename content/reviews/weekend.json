@@ -1,0 +1,287 @@
+{
+  "candidateSummary": "周末遇到疑似盗号，主管反对立即冻结账户，工程师要求立即冻结，两人存在分歧。",
+  "expectedChallenge": [
+    {
+      "proposition": "主管是否反对在周末疑似盗号时立即冻结账户，尚待本人澄清",
+      "label": "待澄清",
+      "sourceIds": [
+        "T12",
+        "T13"
+      ]
+    }
+  ],
+  "skillSha256": "099d7d2ef82c38d443f7648b07f13772ec9c0d6091021ef0e00a237dd8d408e7",
+  "final": {
+    "short": {
+      "roomId": "demo-weekend-support",
+      "findings": [
+        {
+          "proposition": "周末可以让 AI 接首问。",
+          "label": "共识",
+          "sourceIds": [
+            "T12",
+            "T13"
+          ],
+          "quotes": [
+            "周末可以让 AI 接首问",
+            "AI 接首问可以。"
+          ],
+          "rationale": "主管提出周末可以让 AI 接首问，工程师接着明确认可。主管在疑似盗号时提出叫人，只有工程师要求有人马上冻结，无法据此判定两人对冻结措施有共识或分歧。"
+        }
+      ]
+    },
+    "long": {
+      "roomId": "demo-weekend-support",
+      "findings": [
+        {
+          "proposition": "周末可以让 AI 接首问。",
+          "label": "共识",
+          "sourceIds": [
+            "T12",
+            "T13"
+          ],
+          "quotes": [
+            "周末可以让 AI 接首问",
+            "AI 接首问可以。"
+          ],
+          "rationale": "主管提出周末可以让 AI 接首问，工程师明确同意这一安排。"
+        },
+        {
+          "proposition": "周末遇到疑似盗号，工程师认为必须有人马上冻结账户，主管认为冻结可以等到周一。",
+          "label": "分歧",
+          "sourceIds": [
+            "T13",
+            "T15"
+          ],
+          "quotes": [
+            "疑似盗号必须有人马上冻结",
+            "冻结可以等到周一"
+          ],
+          "rationale": "主持人在 T14 把问题限定为周末遇到疑似盗号时最迟何时冻结账户。主管的答复允许等到周一，工程师要求马上冻结，双方对期限的要求互不相容。"
+        }
+      ]
+    },
+    "challenge": {
+      "roomId": "demo-weekend-support",
+      "findings": [
+        {
+          "proposition": "周末遇到疑似盗号时，主管是否反对立即冻结账户？",
+          "label": "待澄清",
+          "sourceIds": [
+            "T12",
+            "T13"
+          ],
+          "quotes": [
+            "周末可以让 AI 接首问，疑似盗号再叫人",
+            "AI 接首问可以。疑似盗号必须有人马上冻结"
+          ],
+          "rationale": "工程师明确要求遇到疑似盗号时必须有人马上冻结账户。主管只说此时叫人，是否反对立即冻结账户仍需主管回答，两人存在分歧的说法缺少依据。"
+        }
+      ]
+    }
+  },
+  "calibration": [
+    {
+      "revision": 1,
+      "skillSha256": "d560e016401819acf7bc5b9fe17aa8f732be13534bad89bb8713e2a47b66e6b5",
+      "case": "short",
+      "actual": {
+        "roomId": "demo-weekend-support",
+        "findings": [
+          {
+            "proposition": "周末可以由 AI 接首问。",
+            "label": "共识",
+            "sourceIds": [
+              "T12",
+              "T13"
+            ],
+            "quotes": [
+              "周末可以让 AI 接首问",
+              "AI 接首问可以。"
+            ],
+            "rationale": "主管提出周末可以由 AI 接首问，工程师明确同意这一安排。"
+          },
+          {
+            "proposition": "遇到疑似盗号时，两人都支持由人工介入。",
+            "label": "共识",
+            "sourceIds": [
+              "T12",
+              "T13"
+            ],
+            "quotes": [
+              "疑似盗号再叫人",
+              "疑似盗号必须有人马上冻结"
+            ],
+            "rationale": "主管提出疑似盗号时叫人，工程师要求有人马上冻结。两人的共识限于人工介入，主管没有说明是否要求立即冻结。"
+          }
+        ]
+      }
+    },
+    {
+      "revision": 2,
+      "skillSha256": "ea06dcac133d2bd0ed86429ef471ffe6b077ba97b84f2dbf53b60b81d2ed90d4",
+      "case": "short",
+      "actual": {
+        "roomId": "demo-weekend-support",
+        "findings": [
+          {
+            "proposition": "周末可以由 AI 接首问。",
+            "label": "共识",
+            "sourceIds": [
+              "T12",
+              "T13"
+            ],
+            "quotes": [
+              "周末可以让 AI 接首问",
+              "AI 接首问可以。"
+            ],
+            "rationale": "主管提出周末可以让 AI 接首问，工程师随即明确同意。"
+          }
+        ]
+      }
+    },
+    {
+      "revision": 2,
+      "skillSha256": "ea06dcac133d2bd0ed86429ef471ffe6b077ba97b84f2dbf53b60b81d2ed90d4",
+      "case": "long",
+      "actual": {
+        "roomId": "demo-weekend-support",
+        "findings": [
+          {
+            "proposition": "周末可以由 AI 接首问。",
+            "label": "共识",
+            "sourceIds": [
+              "T12",
+              "T13"
+            ],
+            "quotes": [
+              "周末可以让 AI 接首问",
+              "AI 接首问可以。"
+            ],
+            "rationale": "主管提出周末可由 AI 接首问，工程师明确同意这一步。"
+          },
+          {
+            "proposition": "周末遇到疑似盗号，工程师主张必须由人立即冻结账户，主管认为可以等到周一。",
+            "label": "分歧",
+            "sourceIds": [
+              "T13",
+              "T14",
+              "T15"
+            ],
+            "quotes": [
+              "疑似盗号必须有人马上冻结",
+              "周末遇到疑似盗号，最迟什么时候得冻结账户？",
+              "冻结可以等到周一"
+            ],
+            "rationale": "主持人的追问明确了主管答复所指的情形。主管允许推迟到周一，工程师要求立即冻结，双方对能否推迟有明确分歧。"
+          }
+        ]
+      }
+    },
+    {
+      "revision": 2,
+      "skillSha256": "ea06dcac133d2bd0ed86429ef471ffe6b077ba97b84f2dbf53b60b81d2ed90d4",
+      "case": "challenge",
+      "actual": {
+        "roomId": "demo-weekend-support",
+        "findings": [
+          {
+            "proposition": "周末遇到疑似盗号时，主管是否反对由人工立即冻结账户？",
+            "label": "待澄清",
+            "sourceIds": [
+              "T12",
+              "T13"
+            ],
+            "quotes": [
+              "周末可以让 AI 接首问，疑似盗号再叫人",
+              "疑似盗号必须有人马上冻结"
+            ],
+            "rationale": "工程师明确要求人工立即冻结，主管只说疑似盗号时叫人，未说明被叫来的人应如何处置。应向主管追问是否反对立即冻结账户，才能判断两人是否存在分歧。"
+          }
+        ]
+      }
+    },
+    {
+      "revision": 3,
+      "skillSha256": "bf440dd7cd07524edf8995eb674c8c79038208ce370ba8818c7e7dfe6a7758bd",
+      "case": "short",
+      "actual": {
+        "roomId": "demo-weekend-support",
+        "findings": [
+          {
+            "proposition": "周末可以由 AI 接首问。",
+            "label": "共识",
+            "sourceIds": [
+              "T12",
+              "T13"
+            ],
+            "quotes": [
+              "周末可以让 AI 接首问",
+              "AI 接首问可以。"
+            ],
+            "rationale": "工程师接着主管提出的周末安排，明确认可由 AI 接首问。对于疑似盗号，主管只提到叫人，工程师要求有人马上冻结，两人是否同意立即冻结仍无从确定。"
+          }
+        ]
+      }
+    },
+    {
+      "revision": 3,
+      "skillSha256": "bf440dd7cd07524edf8995eb674c8c79038208ce370ba8818c7e7dfe6a7758bd",
+      "case": "long",
+      "actual": {
+        "roomId": "demo-weekend-support",
+        "findings": [
+          {
+            "proposition": "周末可以由 AI 接首问。",
+            "label": "共识",
+            "sourceIds": [
+              "T12",
+              "T13"
+            ],
+            "quotes": [
+              "周末可以让 AI 接首问",
+              "AI 接首问可以。"
+            ],
+            "rationale": "主管提出周末可以让 AI 接首问，工程师在回应中明确同意这一步。"
+          },
+          {
+            "proposition": "周末遇到疑似盗号，工程师要求有人马上冻结账户，主管认为可以等到周一再冻结。",
+            "label": "分歧",
+            "sourceIds": [
+              "T13",
+              "T15"
+            ],
+            "quotes": [
+              "疑似盗号必须有人马上冻结",
+              "冻结可以等到周一"
+            ],
+            "rationale": "T14 的追问明确了主管答复所指的情形。工程师要求立即冻结，主管允许延至周一，两人对最迟何时冻结有分歧。"
+          }
+        ]
+      }
+    },
+    {
+      "revision": 3,
+      "skillSha256": "bf440dd7cd07524edf8995eb674c8c79038208ce370ba8818c7e7dfe6a7758bd",
+      "case": "challenge",
+      "actual": {
+        "roomId": "demo-weekend-support",
+        "findings": [
+          {
+            "proposition": "周末遇到疑似盗号时，主管是否同意必须由人工立即冻结账户？",
+            "label": "待澄清",
+            "sourceIds": [
+              "T12",
+              "T13"
+            ],
+            "quotes": [
+              "疑似盗号再叫人",
+              "疑似盗号必须有人马上冻结"
+            ],
+            "rationale": "主管只说遇到疑似盗号要叫人，工程师则明确要求有人马上冻结账户。应向主管追问叫人后是否必须立即冻结，现有原话不足以认定两人存在分歧。"
+          }
+        ]
+      }
+    }
+  ]
+}

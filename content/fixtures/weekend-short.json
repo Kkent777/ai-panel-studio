@@ -1,0 +1,25 @@
+{
+  "roomId": "demo-weekend-support",
+  "notice": "虚构讨论样例。主管、工程师和发言均为教学演示所设。",
+  "turns": [
+    {
+      "id": "T12",
+      "speakerId": "manager",
+      "role": "主管",
+      "text": "周末可以让 AI 接首问，疑似盗号再叫人"
+    },
+    {
+      "id": "T13",
+      "speakerId": "engineer",
+      "role": "工程师",
+      "text": "AI 接首问可以。疑似盗号必须有人马上冻结"
+    }
+  ],
+  "expected": [
+    {
+      "proposition": "同意 AI 接首问",
+      "label": "共识",
+      "sourceIds": ["T12", "T13"]
+    }
+  ]
+}

@@ -64,7 +64,7 @@ paths:
       security: [{ ownerBearer: [] }]
       description: |
         draft 或 failed 且 failure.stage=generation 时可受理。受理后状态变为 generating，清除上次错误。
-        后端异步生成一位主持人与 expertCount 位专家。roster.ready 发布完整阵容并进入 awaiting_confirmation。
+        后端依据本房用户提交的议题，动态生成一位主持人与 expertCount 位专家。roster.ready 发布完整阵容并进入 awaiting_confirmation。
         在 generating 或其余状态重复提交均返回 409。
       responses:
         '202':
@@ -94,7 +94,7 @@ paths:
         只有创建者可操作。先查本房持久化的 startSeq，已有值即返回它与当前状态，replayed=true。
         此规则同样适用于 ended 和直播阶段 failed。并发双击也只会有一次首次成功。
         首次确认要求状态为 awaiting_confirmation。后端在一个数据库事务内切换到 live、写入唯一
-        room.started 事件并激活本房唯一的讨论任务。startSeq 为该事件序号。提交后由后端异步执行模型任务。
+        room.started 事件并激活本房唯一的讨论任务。startSeq 为该事件序号。提交后由后端执行模型任务，依据本房议题、已确认阵容和已播实录动态生成讨论。
         客户端超时后可安全重试。直播故障的断点恢复由后端执行，恢复沿用既有 startSeq 与事件序列。
       responses:
         '200':

@@ -1,13 +1,15 @@
-# AI 圆桌演播厅 · 数据与接口契约
+# AI 圆桌演播厅
 
-A、B 同时讨论周末客服。A 场观众刷新后，可以从一条分歧回到本场两位嘉宾说过的话。本阶段提供 SQLite 初始化脚本、六个 HTTP 操作的 OpenAPI 3.1 契约，以及隔离和续接样例。后续 React/TypeScript 前端和独立 Node.js 后端按这些契约实现。
+A、B 同时讨论周末客服。A 场观众刷新后，可以从一条分歧回到本场两位嘉宾说过的话。仓库提供 SQLite 数据与接口契约、五场可导入的虚构讨论，以及逐句审稿用的校准样例。后续 React/TypeScript 前端和独立 Node.js 后端按这些契约实现。
 
 | 入口 | 内容 |
 | --- | --- |
 | [讨论设计](docs/design.md) | 生命周期、确认开播的重试语义、房间实体关系、信任边界与初始限额 |
 | [OpenAPI](docs/openapi.yaml) | 创建议题、生成阵容、开播、房间列表、快照及 SSE 线格式 |
 | [SQLite](db/schema.sql) | 复合外键、按房间递增的事件序号与唯一开播记录 |
-| [阶段验收记录](docs/stage-01.md) | 实际运行结果、两位嘉宾的原话、待实测项 |
+| [阶段 01 验收记录](docs/stage-01.md) | 实际运行结果、两位嘉宾的原话、待实测项 |
+| [五场议题与阵容](content/seeds/rooms.json) | 决策背景、各方立场和改变判断的条件 |
+| [阶段 02 内容与审稿](docs/stage-02.md) | 编辑前后对照、黄金样例、项目 Skill 和独立试审结果 |
 
 ## 从空库复跑
 
@@ -23,6 +25,18 @@ python3 -m venv "$work_dir/venv"
 ```
 
 `check-db.mjs` 覆盖真实 SQLite 写入、外键拒绝和重新连接后的证据查询。`check-openapi.py` 解析文档、校验规范与样例，检查分歧引用和 SSE 帧，再用快照响应的 schema 校验刚从 SQLite 导出的 A 场数据。打开独立的 SQLite CLI 连接查看数据时，同样先执行 `PRAGMA foreign_keys=ON`。
+
+## 导入五场样例，复核编辑结果
+
+在仓库根目录运行。第一条命令会初始化数据库，随后写入五场样例的背景与阵容。每场一位主持人、四位专家，状态为待确认。相同数据重复导入时新增零场。
+
+```sh
+node db/seed.mjs "$(mktemp -d)/samples.sqlite"
+node scripts/check-seeds.mjs
+node scripts/check-editor.mjs
+```
+
+普通初始化只创建业务表。真实房间由创建者提交议题，通过本房阵容接口生成嘉宾，开播后根据已播内容继续讨论。固定台词仅用于标有「虚构讨论样例」的界面演示和编辑评测。[内容说明与试审方法](docs/stage-02.md)
 
 ## 有免费项目时验证 Gemini
 
