@@ -1,6 +1,8 @@
+import { publicChoice, questionChoices, quotedChoiceDispute } from './choice-evidence.mjs';
+
 // Treat the action and its qualifications as one literal. Overlap on a noun such
 // as “售票” cannot turn “暂停售票” into “恢复售票”.
-const stance = /^(?:但(?:是)?|不过|所以|因此)?(?:我(?:们)?|本人)?(?:个人|也|更|仍然|仍|现在|重新|再次|转而|改为){0,2}(不(?:赞成|赞同|支持|同意|主张|建议|应当|应该)|反对|拒绝|赞同|赞成|支持|同意|主张|建议|倾向于?|选择|坚持|认为|应当|应该|必须)(.+)$/u;
+const stance = /^(?:但(?:是)?|不过|所以|因此)?(?:我(?:们)?|本人)?(?:个人|也|更|仍然|仍|现在|重新|再次|转而|改为|坚决|明确|强烈|坚定地?){0,2}(不(?:赞成|赞同|支持|同意|主张|建议|应当|应该)|反对|拒绝|赞同|赞成|支持|同意|主张|建议|倾向于?|选择|坚持|认为|应当|应该|必须)(.+)$/u;
 const collective = /^(?:双方|两方|两人|两位(?:专家|嘉宾)?|两名(?:专家|嘉宾))(?:一致|共同|均|都)?/u;
 const qualifier = /如果|倘若|只有|除非|若|仅|前提|一旦|只要|只在|只限|限于|为限|除外|例外|必须|条件|上周|先前|原先|过去|曾经|现在|改口|撤回|更正|收回|改为|其实/u;
 const segmenter = new Intl.Segmenter('zh', { granularity: 'word' });
@@ -34,7 +36,7 @@ function withdrawal(text) {
     const named = target.match(/^(?:对|关于)?(.+?)的(支持|赞成|赞同|反对|意见|立场|建议|主张|表态)$/u);
     if (named) return { action: named[1], sign: named[2] === '反对' ? -1 : /意见|立场|表态/u.test(named[2]) ? 0 : 1, remainder };
   }
-  const ceased = sentence.match(/^我(?:现在)?不再(支持|赞成|赞同|反对)(.+)$/u);
+  const ceased = sentence.match(/^我(?:现在)?不再(支持|赞成|赞同|反对)(.+?)了?$/u);
   if (ceased) return { action: ceased[2], sign: ceased[1] === '反对' ? -1 : 1, remainder };
 }
 
@@ -131,7 +133,14 @@ function citedVotes(insight, source, topic) {
 // A published source stays superseded after the speaker returns to the old
 // position. Only a citation to the later endorsement can establish it anew.
 export function supersedingSpeech(insight, sources, speeches, topic) {
-  const references = sources.map(source => ({ source, votes: citedVotes(insight, source, topic) }));
+  const options = questionChoices(topic);
+  const tracksChoice = !insight || (insight.kind === 'disagreement' && quotedChoiceDispute(sources, options) === insight.text);
+  const references = sources.map(source => {
+    const choice = tracksChoice && publicChoice(source.text, options);
+    const votes = citedVotes(insight, source, topic);
+    if (choice) votes.push({ action: choice.action, sign: 1, force: 2 });
+    return { source, votes, choice };
+  });
   const previousBySpeaker = new Map();
   for (const speech of speeches) {
     const referencesBySpeaker = references.filter(({ source }) => source.guestId === speech.guestId);
@@ -156,6 +165,10 @@ export function supersedingSpeech(insight, sources, speeches, topic) {
         reference.votes = withdrawn.map(vote => ({ action: vote.action, sign: 0, force: 0 }));
       }
       if (speech.seq <= reference.source.seq) continue;
+      if (reference.choice) {
+        const laterChoice = publicChoice(speech.text, options);
+        if (laterChoice && laterChoice.index !== reference.choice.index) return speech;
+      }
       for (const old of reference.votes) {
         const latest = votes.filter(vote => sameAction(vote.action, old.action, topic));
         const reversed = latest.length && latest.every(vote => vote.sign !== old.sign);
@@ -163,7 +176,12 @@ export function supersedingSpeech(insight, sources, speeches, topic) {
         if (reversed || revoked) return speech;
       }
     }
-    if (change || votes.length) previousBySpeaker.set(speech.guestId, votes);
+    const choice = tracksChoice && publicChoice(speech.text, options);
+    if (choice && votes.every(vote => vote.action.includes(choice.action))) {
+      previousBySpeaker.set(speech.guestId, [{ action: choice.action, sign: 1 }]);
+    } else if (change || votes.length) {
+      previousBySpeaker.set(speech.guestId, votes);
+    }
   }
 }
 
@@ -190,6 +208,7 @@ function actionVotes(action, sources, topic, minForce = 0) {
 const disagreement = /^(?:双方|两方|两人|两位(?:专家|嘉宾)?)(?:对|就)(.+?)(?:持不同意见|意见不同|存在分歧|有分歧)$/u;
 
 export function supportsFinding({ kind, text }, sources, topic, questions) {
+  if (kind === 'disagreement' && text === quotedChoiceDispute(sources, questionChoices(topic))) return true;
   const claim = literal(text);
   if (kind === 'consensus') {
     const body = claim.replace(collective, '');
@@ -225,18 +244,6 @@ function deadlineDispute(text, sources, topic, questions) {
     && compact(delayed.text) === action + defer;
 }
 
-// A question provides alternatives, never a vote. Drop only the grammatical
-// subject and question word in a sentence such as “图书馆应该延长开放时间还是…” .
-function choices(question) {
-  const clause = compact(question).split(/[，,。！？?]/u).find(part => part.includes('还是'));
-  if (!clause) return [];
-  const pair = clause.split('还是');
-  if (pair.length !== 2) return [];
-  const questionPrefix = pair[0].match(/^(.{0,10}?)(?:应该|应当|是|要)(.+)$/u);
-  if (questionPrefix && !/[不无仅限只若时后前]|除外/u.test(questionPrefix[1])) pair[0] = questionPrefix[2];
-  return pair;
-}
-
 function chooseDifferent(options, sources, topic) {
   const choicesBySpeaker = groups(sources).map(speeches => options.filter(option =>
     speeches.some(s => positions(s, topic).some(vote => vote.sign === 1 && vote.action === option))));
@@ -247,7 +254,7 @@ function binaryDispute(mentioned, sources, topic, questions) {
   if (!mentioned?.includes('还是')) return false;
   const pair = mentioned.split('还是');
   if (pair.length !== 2 || pair[0] === pair[1]) return false;
-  const explicitlyAsked = [topic, ...questions].map(choices)
+  const explicitlyAsked = [topic, ...questions].map(questionChoices)
     .some(options => options.length === 2 && pair.every(option => options.includes(option)));
   if (explicitlyAsked && chooseDifferent(pair, sources, topic)) return true;
 

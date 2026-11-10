@@ -54,9 +54,38 @@ it.each([
   ['我支持上门取件。', '我支持上门取件。我也支持快递寄送。', 0],
   ['我支持上门取件。', '我支持快递寄送补贴。', 0],
   ['我支持上门取件。', '我支持提前开门。', 0],
+  ['两项措施可以同时实施。我支持上门取件。', '我也同意两项措施同时实施。我支持快递寄送。', 0],
+  ['人手充足的话，我支持上门取件。', '人手不足的话，我支持快递寄送。', 0],
+  ['上门取件更合理这个说法我完全不同意。', '我支持快递寄送。', 0],
+  ['馆长的原话是，上门取件更合理。', '我支持快递寄送。', 0],
+  ['我支持上门取件。两种办法完全可以并行。', '我支持快递寄送。', 0],
 ])('异题中按公开选择核实两人原话：%s / %s', async (left, right, count) => {
   const {f, roomId} = start('维修单应该上门取件，还是快递寄送？');
   await turn(f, roomId, 'a', 'manager', left);
   const live = await turn(f, roomId, 'b', 'engineer', right);
   expect(live.insights).toHaveLength(count);
+});
+
+it('同一议题重复提案与改选：保留首次来源、改选后修订旧卡', async () => {
+  const { f, roomId } = start('维修单应该上门取件，还是快递寄送？');
+  await turn(f, roomId, 'a', 'manager', '我支持上门取件。');
+  const live = await turn(f, roomId, 'b', 'engineer', '我支持快递寄送。');
+  const first = live.insights[0];
+  const rephrase = { kind: 'disagreement', text: '双方对上门取件还是快递寄送存在分歧。',
+    sourceIds: live.speeches.slice(1).map(s => s.speechId) };
+  const confirmed = await turn(f, roomId, 'c', 'engineer', '下周汇总收件记录。', [rephrase]);
+  expect(confirmed.insights).toEqual([first]);
+  const switched = await turn(f, roomId, 'd', 'manager', '我现在支持快递寄送。');
+  expect(switched.insights.filter(i => !i.withdrawnBy)).toEqual([]);
+  expect(switched.insights[0].withdrawnBy).toBe(switched.speeches.at(-1).speechId);
+  expect(closingEvidence(switched).summaryLines.join('')).not.toContain(first.text);
+});
+
+it('只有一句带理由的明确表态，后续无条件收回也可修订旧卡', async () => {
+  const { f, roomId } = start(question);
+  await turn(f, roomId, 'a', 'manager', early);
+  await turn(f, roomId, 'b', 'engineer', noon);
+  const withdrawn = await turn(f, roomId, 'c', 'engineer', '我收回刚才的意见。');
+  expect(withdrawn.insights).toHaveLength(1);
+  expect(withdrawn.insights[0].withdrawnBy).toBe(withdrawn.speeches.at(-1).speechId);
 });
