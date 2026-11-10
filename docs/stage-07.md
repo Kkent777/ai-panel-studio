@@ -44,3 +44,47 @@ Chromium 记录了 `guest.state` 的准备、发言和完成三帧。基线逐�
 | 附带契约 | 临时空库、外键与跨房拒绝、五组种子、三组编辑样例、阶段 06 的公开引文离线校验均通过 |
 
 新检出的服务启动实验使用由示例复制出的空白凭据配置。上方真实总结实验则在独立检出中配置了仅由后端加载的真实凭据；CI 始终用替身。
+
+## PR #3 追加验收
+
+### 相反立场曾被写进公开共识
+
+在 `539be9c` 的发布逻辑上，替身从建场、生成阵容和确认开播走到主持人收尾。甲说“我支持场馆提前开门。”乙说“我反对场馆提前开门。”模型仍提交“双方一致主张提前开门”。公开的 `insight.published` 和独立 SQLite 连接读出的快照都含有这条共识，两条引用已写入。结束事件及快照总结均为“本场共识：双方一致主张提前开门。”。这组失败断言保存在提交 `3bc6868`。
+
+Chromium 的四组对照在这个提交上为 **1 绿、3 红**。仅双方赞成的正例通过。相反立场、条件不同、换题后表达异议三组均收到了错误共识，刷新后仍可读到。浏览器用例逐条比对网络帧、独立 SQLite 快照、实录、洞察卡与总结。主例另外让模型在下一轮提交引用相同两条原话的分歧，以区分拒绝错误共识和发布有据分歧。[业务入口回归](../backend/tests/editor-publication.test.mjs) · [真实 HTTP/SSE 与浏览器断言](../frontend/integration/stance.spec.ts)
+
+修复后，同一条校验同时用于发布与收尾选句。它先核对本房已播来源及说话人，再把提案中的行动、方向和条件对回原话。原话只在满员时赞成暂停售票，就不能据此发布“设备故障时暂停售票”或“满员时恢复售票”。暂缓的提案不产生洞察、引用或发布事件；该轮其他有效发言正常提交。程序也不会替模型把被拒的共识改贴成分歧。[逐句核对](../backend/stance-evidence.mjs) · [发布事务](../backend/insights.mjs) · [收尾时重查证据](../backend/editorial.mjs)
+
+真实排练室与黄金样例的逐字原话继续作为回归。另将数据库、实时传输及职业测试里用于触发洞察的虚构台词补足行动、立场或理由，使其在新规则下仍可验证跨房拒绝、原生续接、职业显示与引用顺序。历史观测文件保留当时台词。复杂暗示、同义转述与多重限定仍需逐句审稿。本轮保留了现有模型模板与响应格式，新增验证全部使用替身。
+
+### 大厅与阵容确认页的实测尺寸
+
+下表为默认 5 场大厅与 5 人确认页的文档高度。压力场景另用 13 场讨论、300 字议题和七人阵容，后两列给出容器从顶部滚到最后一项的实际位移，单位均为 CSS 像素。
+
+| 视口 | 大厅修复前 → 后 | 确认页修复前 → 后 | 修复后 13 场列表内滚 | 修复后 7 人名单内滚 |
+| --- | --- | --- | ---: | ---: |
+| 390×844 | 1504 → 844 | 1101 → 844 | 2005 | 1283 |
+| 1440×900 | 1056 → 900 | 900 → 900 | 697 | 347 |
+| 1920×1080 | 1167 → 1080 | 1080 → 1080 | 697 | 173 |
+
+三种视口中最后一张房卡和末位嘉宾的立场全文均能读到；滚动时页面偏移始终为 0。确认开播按钮留在首屏，按 Tab、Enter 后，观众在同房演播厅读到开场。桌面默认五人名单可以完整显示；七人长名单才需要滚动。[修复前原始尺寸与焦点](stage-07/layout-before.md) · [修复后容器尺寸与复跑命令](stage-07/layout-after.md)
+
+### 追加验收的复跑结果
+
+Node.js 24.22.1，pnpm 11.25.0，Chromium。本机 52 项内容发布用例全部通过，包含在全量 135 项 Vitest 中。后端类型检查、前端类型检查及生产构建、2 项前端事件测试通过。25 项 Playwright 分别为样例 12、区域滚动 3、真实 HTTP/SSE 8、职业与状态 1、安全回归 1。SQLite 暂存库与 OpenAPI 3.1 的 27 个媒体样例和 6 帧 SSE 同样通过。README 中列出了六个操作，以及由真实中断和逐帧读数得出的两项后续改进。
+
+从仓库根目录执行。已有 Chrome 时可设置 `PLAYWRIGHT_CHROMIUM_EXECUTABLE`。新装浏览器、锁定依赖及空库契约的命令见 [README](../README.md)。
+
+```sh
+pnpm --dir backend exec vitest run tests/editor-publication.test.mjs
+pnpm --dir frontend exec playwright test --config playwright.live.config.ts stance.spec.ts
+CI=1 PLAYWRIGHT_TEST_PORT=5285 pnpm --dir frontend exec playwright test --config tests/layout.config.ts
+pnpm --dir backend test
+pnpm --dir backend typecheck
+pnpm --dir frontend build
+pnpm --dir frontend test:events
+CI=1 PLAYWRIGHT_TEST_PORT=5284 pnpm --dir frontend test:e2e
+pnpm --dir frontend exec playwright test --config playwright.live.config.ts
+pnpm --dir frontend exec playwright test --config playwright.occupation.config.ts
+pnpm --dir frontend exec playwright test --config playwright.security.config.ts
+```
