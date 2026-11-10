@@ -36,7 +36,7 @@ it('一轮有效短场由主持人总结一次，刷新和第二位观众都读�
   model.proposals.candidates = [{
     id: 'flower-driver', speakerId: 'engineer', intent: 'jump_in', replyTo: null, text: '先约定同一时间出单时谁先出车。',
   }];
-  model.proposals.summary = '今晚先记录两家同时出单的时间，明天再决定是否共用一辆车。';
+  model.proposals.summary = guests.find(guest => guest.id === 'engineer').name + '说：“先约定同一时间出单时谁先出车。”';
   await engine.requestRoster(roomId);
   await engine.drain();
   const receipt = engine.start(roomId);
@@ -47,6 +47,7 @@ it('一轮有效短场由主持人总结一次，刷新和第二位观众都读�
   expect(writingDuringCall).toEqual([false, false, false, false]);
   const [summaryInput] = model.calls.summary;
   expect(summaryInput.roomId).toBe(roomId);
+  expect(summaryInput.summaryLines).toContain(model.proposals.summary);
   expect(summaryInput.transcript.map(speech => speech.guestId)).toEqual(['host', 'engineer']);
   const ended = db.prepare("SELECT payload_json FROM events WHERE room_id = ? AND type = 'room.ended'").all(roomId);
   expect(ended.map(row => JSON.parse(row.payload_json))).toEqual([{ roomId, summary: model.proposals.summary }]);

@@ -1,3 +1,4 @@
+import { closingEvidence, publishableSummary } from './editorial.mjs';
 import { callModel } from './gateway.mjs';
 import { createRoom, confirmRoom, failRoom, failureMessage, liveInput, openDiscussion, requestRoster } from './rooms.mjs';
 import { runDiscussionRound } from './round.mjs';
@@ -11,7 +12,9 @@ function progress(db, roomId) {
 async function finishDiscussion(context, roomId) {
   const { db } = context;
   const snapshot = readSnapshot(db, roomId);
-  const summary = await callModel(context, 'summary', liveInput(snapshot));
+  const evidence = closingEvidence(snapshot);
+  const proposal = await callModel(context, 'summary', { ...liveInput(snapshot), summaryLines: evidence.summaryLines });
+  const summary = publishableSummary(proposal, evidence);
   transaction(db, () => {
     const changed = db.prepare(`UPDATE rooms SET status = 'ended', summary = ?
       WHERE id = ? AND status = 'live' AND json_extract(checkpoint_json, '$.round') = step_limit`)

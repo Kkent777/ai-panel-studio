@@ -14,7 +14,7 @@ it.each([
   ['超时后迟到', 1],
   ['无效提案', 1],
 ])('A 的讨论步%s，B 仍然结束，已播开场只保留一条', async (fault, aDiscussionCalls) => {
-  const { db, model } = fixture();
+  const { db, model, guests } = fixture();
   const timed = fault !== '无效提案';
   if (timed) vi.useFakeTimers();
   const engine = createEngine({ db, model, requestTimeoutMs: 1000, maxAttempts: 2, roomAttemptLimit: 5 });
@@ -24,6 +24,7 @@ it.each([
   const upstream = Promise.withResolvers();
   const discuss = model.discuss;
   model.proposals.hostFollowUp = followUp;
+  model.proposals.summary = guests.find(guest => guest.role === 'host').name + '问：“' + followUp.text + '”';
   model.discuss = async input => {
     const proposals = await discuss(input);
     if (input.roomId === b) return proposals;

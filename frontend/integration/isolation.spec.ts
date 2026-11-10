@@ -17,7 +17,7 @@ function script(station: string) {
   const first = `我建议${station}周六保留一个常规人工席，让普通来电也有人接。`
   const second = `我建议${station}周六只提供紧急回拨，普通来电留到周一。`
   const finding = `${station}两位专家对周六是否保留常规人工席意见不同。`
-  const summary = `${station}将分别统计普通来电与紧急回拨次数，再决定周六是否留席。`
+  const summary = '本场分歧：' + finding
   const followUps = ['谁判断紧急来电？', '普通来电如何登记？', '谁复核错分的工单？', '何时复盘值班安排？']
     .map(question => station + '，' + question)
   return { opening, first, second, finding, summary, followUps }
