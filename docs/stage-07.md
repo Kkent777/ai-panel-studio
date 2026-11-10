@@ -33,7 +33,7 @@ Chromium 记录了 `guest.state` 的准备、发言和完成三帧。基线逐�
 
 ## 新目录启动与回归
 
-从基线分支的提交 `b46d463` 使用 `git clone --no-local` 独立检出，启动前确认两个 `node_modules`、`backend/.env` 和默认 SQLite 文件均不存在。Node.js v24.22.1、pnpm 11.25.0。按 README 分别执行锁文件安装，初始化 `backend/data/roundtable.sqlite`；种子首次导入 5 场，第二次新增 0 场。[安装、两种入口及复跑命令](../README.md)
+从本阶段的实现提交 `b46d463` 使用 `git clone --no-local` 独立检出，启动前确认两个 `node_modules`、`backend/.env` 和默认 SQLite 文件均不存在。Node.js v24.22.1、pnpm 11.25.0。按 README 分别执行锁文件安装，初始化 `backend/data/roundtable.sqlite`；种子首次导入 5 场，第二次新增 0 场。[安装、两种入口及复跑命令](../README.md)
 
 | 检查 | 本机结果 |
 | --- | --- |
