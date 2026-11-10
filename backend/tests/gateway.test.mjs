@@ -140,3 +140,54 @@ it('本地后端可给慢速模型设置更长时限，31 秒成功的调用只�
       .toEqual([{ retry: 0, outcome: 'success' }]);
   } finally { vi.unstubAllEnvs(); }
 });
+
+it('启用免费项目间隔后，双房 FIFO 和重试按请求开始时间间隔派发；排队中取消不消耗尝试', async () => {
+  vi.useFakeTimers();
+  vi.stubEnv('GEMINI_MIN_INTERVAL_MS', '13000');
+  const { db, model, room } = get();
+  room({ roomId: 'A' });
+  room({ roomId: 'B' });
+  const clockStart = Date.now();
+  const starts = [];
+  model.summarize = async ({ roomId }) => {
+    starts.push([roomId, Date.now() - clockStart]);
+    if (starts.length === 1) throw limited();
+    return '已给出本场小结。';
+  };
+  const attempts = () => db.prepare('SELECT room_id, retry FROM model_attempts ORDER BY rowid').all();
+  try {
+    // A fresh module represents one server process with an independent project clock.
+    vi.resetModules();
+    const { callModel: dispatch } = await import('../gateway.mjs');
+    const options = { db, model, requestTimeoutMs: 20, log() {} };
+    const a = dispatch(options, 'summary', { roomId: 'A' });
+    await vi.advanceTimersByTimeAsync(0);
+    const aborted = new AbortController();
+    const cancelled = Promise.allSettled([dispatch({ ...options, signal: aborted.signal }, 'summary', { roomId: 'B' })]);
+    const b = dispatch(options, 'summary', { roomId: 'B' });
+    await vi.advanceTimersByTimeAsync(400);
+    aborted.abort();
+    expect.soft((await cancelled)[0]).toMatchObject({ status: 'rejected', reason: { code: 'MODEL_INTERRUPTED' } });
+    await vi.advanceTimersByTimeAsync(12_599);
+    expect.soft(starts).toEqual([['A', 0]]);
+    expect.soft(attempts()).toEqual([{ room_id: 'A', retry: 0 }]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect.soft(starts).toEqual([['A', 0], ['B', 13_000]]);
+    await vi.advanceTimersByTimeAsync(12_999);
+    expect.soft(attempts()).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(Promise.all([a, b])).resolves.toEqual(['已给出本场小结。', '已给出本场小结。']);
+    expect(starts).toEqual([['A', 0], ['B', 13_000], ['A', 26_000]]);
+    expect(attempts()).toEqual([{ room_id: 'A', retry: 0 }, { room_id: 'B', retry: 0 }, { room_id: 'A', retry: 1 }]);
+  } finally { vi.unstubAllEnvs(); }
+});
+
+it.each(['-1', '13000.5', '120001', 'invalid'])('派发间隔 %s 无效时拒绝发起模型请求', async value => {
+  vi.stubEnv('GEMINI_MIN_INTERVAL_MS', value);
+  const { db, model, room } = get();
+  const roomId = room();
+  try {
+    await expect(callModel({ db, model }, 'summary', { roomId })).rejects.toThrow('GEMINI_MIN_INTERVAL_MS');
+    expect(db.prepare('SELECT COUNT(*) AS n FROM model_attempts').get().n).toBe(0);
+  } finally { vi.unstubAllEnvs(); }
+});

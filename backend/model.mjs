@@ -2,6 +2,36 @@ import { GoogleGenAI } from '@google/genai';
 import { geminiSchema } from './schemas.mjs';
 import { phasePrompts } from './prompts.mjs';
 
+async function retryInfoSeconds(body) {
+  if (!body) return null;
+  const reader = body.getReader();
+  const bytes = Buffer.alloc(16 * 1024);
+  let used = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (used + value.byteLength > bytes.length) {
+        await reader.cancel();
+        return null;
+      }
+      bytes.set(value, used);
+      used += value.byteLength;
+    }
+    const details = JSON.parse(bytes.toString('utf8', 0, used))?.error?.details;
+    if (!Array.isArray(details)) return null;
+    const info = details.find(detail => detail?.['@type'] === 'type.googleapis.com/google.rpc.RetryInfo');
+    if (typeof info?.retryDelay !== 'string') return null;
+    const duration = /^(\d{1,12})(?:\.(\d{1,9}))?s$/u.exec(info.retryDelay);
+    if (!duration || Number(duration[1]) > 315576000000) return null;
+    return String(Number(duration[1]) + (Number(duration[2]) > 0 ? 1 : 0));
+  } catch {
+    return null;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 export function createGeminiModel({
   apiKey = process.env.GEMINI_API_KEY,
   modelName = process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite',
@@ -31,9 +61,9 @@ export function createGeminiModel({
               const reply = await fetchImpl(url, { ...init, redirect: 'error' });
               if (reply.ok) return reply;
               retryAfter = reply.headers.get('Retry-After');
-              // The SDK otherwise reads the entire remote error body into an ApiError.
-              // Preserve HTTP status and cooldown even if that body contains malformed JSON.
-              await reply.body?.cancel();
+              // Keep the SDK's ApiError free of upstream messages and request data.
+              if (reply.status === 429 && retryAfter === null) retryAfter = await retryInfoSeconds(reply.body);
+              else await reply.body?.cancel().catch(() => {});
               return Response.json({ error: { code: reply.status } }, { status: reply.status });
             },
           },

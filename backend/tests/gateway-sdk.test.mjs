@@ -76,7 +76,9 @@ it('SDK 的 429 保留 HTTP Retry-After，且 SDK 内部不私自重试', async 
   let calls = 0;
   const model = createGeminiModel({ apiKey: 'test-only', fetchImpl: async () => {
     calls++;
-    return Response.json({ error: { code: 429, message: 'upstream-secret' } }, { status: 429, headers: { 'Retry-After': '17' } });
+    return Response.json({ error: { code: 429, message: 'upstream-secret', details: [
+      { '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '26s' },
+    ] } }, { status: 429, headers: { 'Retry-After': '17' } });
   } });
   const error = await model.open({ roomId: 'A' }).catch(reason => reason);
   expect(error.status).toBe(429);
@@ -95,6 +97,47 @@ it('429 的错误正文损坏时仍按响应头退避，对外错误和 SDK 均�
   const error = await model.open({ roomId: 'A' }).catch(reason => reason);
   expect({ status: error.status, retry: error.headers.get('Retry-After'), bodyRead })
     .toEqual({ status: 429, retry: '3', bodyRead: false });
+});
+
+const retryInfoType = 'type.googleapis.com/google.rpc.RetryInfo';
+
+it.each([
+  [429, [{ '@type': retryInfoType, retryDelay: '26.265s' }], '27'],
+  [429, [{ '@type': retryInfoType, retryDelay: '26s' }], '26'],
+  [429, [], null],
+  [429, [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', retryDelay: '26s' }], null],
+  [429, [{ '@type': retryInfoType, retryDelay: '26s\r\nX-Custom: poison' }], null],
+  [503, [{ '@type': retryInfoType, retryDelay: '26s' }], null],
+])('仅采纳 429 标准 RetryInfo 里的合法时长 %#', async (status, details, expected) => {
+  const model = createGeminiModel({ apiKey: 'test-only', fetchImpl: async () => Response.json(
+    { error: { message: 'upstream-secret: retry in 77s', details } }, { status },
+  ) });
+  const error = await model.open({ roomId: 'A' }).catch(reason => reason);
+  expect(error.status).toBe(status);
+  expect(error.headers.get('Retry-After')).toBe(expected);
+  expect(error.message).not.toContain('upstream-secret');
+});
+
+it('429 正文超过 16 KiB 立即取消读取，不返回正文或其中的等待时长', async () => {
+  let canceled = false;
+  const response = new Response(new ReadableStream({
+    start(controller) {
+      const payload = { error: { details: [{ '@type': retryInfoType, retryDelay: '51s' }] } };
+      controller.enqueue(new TextEncoder().encode(JSON.stringify(payload).padEnd(16 * 1024 + 1)));
+    },
+    cancel() { canceled = true; },
+  }), { status: 429 });
+  const model = createGeminiModel({ apiKey: 'test-only', fetchImpl: async () => response });
+  const error = await model.open({ roomId: 'A' }).catch(reason => reason);
+  expect({ status: error.status, retry: error.headers.get('Retry-After'), canceled }).toEqual({ status: 429, retry: null, canceled: true });
+});
+
+it('无响应头且正文为损坏的 JSON 时保留 429', async () => {
+  const model = createGeminiModel({ apiKey: 'test-only', fetchImpl: async () => new Response('secret-invalid-json', { status: 429 }) });
+  const error = await model.open({ roomId: 'A' }).catch(reason => reason);
+  expect(error.status).toBe(429);
+  expect(error.headers.has('Retry-After')).toBe(false);
+  expect(error.message).not.toContain('secret-invalid-json');
 });
 
 it('缺少本机凭证时不发请求，也不消耗房间的网络尝试额度', async () => {
