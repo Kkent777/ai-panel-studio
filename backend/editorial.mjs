@@ -1,4 +1,4 @@
-import { maxPublicTextLength } from './schemas.mjs';
+import { maxPublicTextLength } from './public-text.mjs';
 import { supportsFinding, supersedingSpeech } from './stance-evidence.mjs';
 
 // Inspect the speaker's own words. Question marks in a quoted title and a
@@ -61,8 +61,11 @@ export function closingEvidence(snapshot) {
     return supportedInsight(insight, sources, snapshot.topic, questions)
       && !supersedingSpeech(insight, sources, snapshot.speeches, snapshot.topic);
   }).slice(-12).map(({ kind, text }) => {
-    const line = (kind === 'consensus' ? '本场共识：' : '本场分歧：') + endSentence(text);
-    return line.length <= maxPublicTextLength ? line : text;
+    const label = kind === 'consensus' ? '共识' : '分歧';
+    const line = '本场' + label + '：' + endSentence(text);
+    if (line.length <= maxPublicTextLength) return line;
+    // Long public attributions can exceed the model's limit once names are added.
+    return text.length <= maxPublicTextLength ? text : '本场有一项' + label + '，双方原话见' + label + '卡。';
   });
   const successors = new Map();
   for (const speech of snapshot.speeches) {
@@ -107,5 +110,6 @@ export function publishableSummary(proposal, { summaryLines, findings, fallback 
       remaining -= line.length;
     }
   }
-  return [...new Set(lines)].filter(line => keep.has(line)).join('') || '本场尚无可供总结的已播发言。';
+  const summary = [...new Set(lines)].filter(line => keep.has(line)).join('');
+  return summary || (lines.length ? '本场的完整发言可在现场实录中查看。' : '本场尚无可供总结的已播发言。');
 }
