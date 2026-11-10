@@ -1,8 +1,9 @@
 import { closingEvidence, publishableSummary } from './editorial.mjs';
+import { updateRoomInsights } from './insights.mjs';
 import { callModel } from './gateway.mjs';
 import { createRoom, confirmRoom, failRoom, failureMessage, liveInput, openDiscussion, requestRoster } from './rooms.mjs';
 import { runDiscussionRound } from './round.mjs';
-import { emit, readSnapshot, transaction } from './store.mjs';
+import { emit, readInsights, readSnapshot, transaction } from './store.mjs';
 
 function progress(db, roomId) {
   return db.prepare(`SELECT status, step_limit AS stepLimit,
@@ -59,6 +60,8 @@ function restoreLiveCheckpoint(db, roomId, previousState) {
       db.prepare("UPDATE rooms SET status = 'live', failure_phase = NULL, failure_message = NULL WHERE id = ? AND status = 'failed'").run(roomId);
       emit(db, roomId, 'room.state', { state: 'live' });
     }
+    // A pre-upgrade room can have a published change of mind without the correction.
+    updateRoomInsights(db, roomId, readInsights(db, roomId), []);
   });
 }
 

@@ -167,6 +167,32 @@ BEGIN
     SELECT RAISE(ABORT, 'insight event must match its record and ordered sources from two speakers');
 END;
 
+-- A withdrawal keeps the previous claim and citations. Its extra reference
+-- must point to a later broadcast by one of those same speakers in this room.
+CREATE TRIGGER IF NOT EXISTS events_require_withdrawal_evidence BEFORE INSERT ON events
+WHEN NEW.type = 'insight.published'
+  AND json_type(NEW.payload_json, '$.insight.withdrawnBy') IS NOT NULL
+  AND (json_type(NEW.payload_json, '$.insight.withdrawnBy') <> 'text' OR NOT EXISTS (
+    SELECT 1 FROM citations c
+    JOIN published_speeches old ON old.room_id = c.room_id AND old.id = c.speech_id
+    JOIN published_speeches later ON later.room_id = old.room_id AND later.guest_id = old.guest_id
+    WHERE c.room_id = NEW.room_id AND c.insight_id = json_extract(NEW.payload_json, '$.insight.insightId')
+      AND later.id = json_extract(NEW.payload_json, '$.insight.withdrawnBy')
+      AND old.seq < later.seq AND later.seq < NEW.seq)
+  OR NOT EXISTS (
+    SELECT 1 FROM (
+      SELECT e.payload_json AS prior FROM events e
+      WHERE e.room_id = NEW.room_id AND e.type = 'insight.published'
+        AND json_extract(e.payload_json, '$.insight.insightId') = json_extract(NEW.payload_json, '$.insight.insightId')
+      ORDER BY e.seq DESC LIMIT 1)
+    WHERE json_type(prior, '$.insight.withdrawnBy') IS NULL
+      AND json_extract(prior, '$.insight.kind') = json_extract(NEW.payload_json, '$.insight.kind')
+      AND json_extract(prior, '$.insight.text') = json_extract(NEW.payload_json, '$.insight.text')
+      AND json_extract(prior, '$.insight.citations') = json_extract(NEW.payload_json, '$.insight.citations')))
+BEGIN
+    SELECT RAISE(ABORT, 'withdrawal must identify the original finding and a later speech by a cited speaker');
+END;
+
 -- A revision must claim a fresh event sequence before replacing the current citations.
 CREATE TRIGGER IF NOT EXISTS insights_revision_sequence BEFORE UPDATE ON insights
 WHEN NEW.room_id <> OLD.room_id OR NEW.id <> OLD.id

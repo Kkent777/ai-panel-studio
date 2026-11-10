@@ -88,3 +88,22 @@ test('只接收自然语言收尾，模型序列化的原始 JSON 不进入可�
   const text = '两人同意 AI 接首问，对冻结时限仍有分歧。'
   assert.equal(applyEvent(room, ended(text)).summary, text)
 })
+
+test('撤回版本须对应已发布洞察，撤回人能跳回自己的后续原话', () => {
+  const first = applyEvent(room, finding(['T13', 'T15']))
+  const text = '我收回之前的意见。冻结不用等到周一。'
+  const change = { speechId: 'T16', guestId: 'manager', seq: 13, text }
+  const live = applyEvent(first, { id: 13, event: 'speech.published', data: { roomId: 'A', speech: change } })
+  const revision = { ...first.insights[0], seq: 14, withdrawnBy: 'T16' }
+  const update = (current, insight) => applyEvent(current, { id: 14, event: 'insight.published', data: { roomId: 'A', insight } })
+  assert.deepEqual(update(live, revision).insights, [revision])
+  assert.equal(update(live, { ...revision, withdrawnBy: 'T15' }), live)
+  assert.equal(update(live, { ...revision, withdrawnBy: '别的房间' }), live)
+  assert.equal(update(live, { ...revision, insightId: '从未发布' }), live)
+  const unrelated = { ...live, speeches: [...room.speeches, { ...change, guestId: 'host' }] }
+  assert.equal(update(unrelated, revision), unrelated)
+  // An older room could have cited the second speaker after the first had already withdrawn.
+  const priorRetraction = { ...change, seq: 9, guestId: 'engineer' }
+  const legacy = { ...live, speeches: [room.speeches[0], priorRetraction, room.speeches[1]] }
+  assert.deepEqual(update(legacy, revision).insights, [revision])
+})

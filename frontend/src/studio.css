@@ -404,6 +404,11 @@
   --insight-ink: #95542d;
   --insight-wash: #f8ebdf;
 }
+.studio-insight[data-kind='withdrawn'] {
+  --insight-ink: #55586a;
+  --insight-wash: #e8e9ee;
+  background: #f8f8fa;
+}
 .studio-room .studio-kind {
   width: fit-content;
   gap: 5px;

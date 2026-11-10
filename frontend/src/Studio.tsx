@@ -9,11 +9,12 @@ import {
   ChevronDown,
   GitFork,
   Headphones,
+  History,
   MessageSquareText,
   Radio,
   UsersRound,
 } from 'lucide-react'
-import type { Snapshot } from './discussion'
+import type { Insight, Snapshot } from './discussion'
 import type { GuestCue } from './guestPresentation'
 import './studio.css'
 
@@ -92,6 +93,14 @@ function PanelHeading({ pane, count }: { pane: Pane; count: number }) {
       <span className="studio-panel-count">{count}</span>
     </header>
   )
+}
+
+function insightSources(insight: Insight) {
+  const links = insight.citations.map(({ speechId }, index) => ({
+    speechId, label: index === 0 ? '甲方' : index === 1 ? '乙方' : `第 ${index + 1} 条`,
+  }))
+  if (insight.withdrawnBy) links.unshift({ speechId: insight.withdrawnBy, label: '撤回' })
+  return links
 }
 
 function StudioRoom({ snapshot, controls, guestCue }: StudioProps) {
@@ -319,7 +328,7 @@ function StudioRoom({ snapshot, controls, guestCue }: StudioProps) {
           className="studio-panel studio-insights"
           aria-labelledby="studio-insights-title"
         >
-          <PanelHeading pane="insights" count={insights.length} />
+          <PanelHeading pane="insights" count={insights.filter(insight => !insight.withdrawnBy).length} />
           <div
             className="studio-scroll studio-insights-list"
             data-testid="insights-scroll"
@@ -336,23 +345,22 @@ function StudioRoom({ snapshot, controls, guestCue }: StudioProps) {
               </section>
             )}
             {insights.map((insight) => (
-              <article key={insight.insightId} className="studio-insight" data-kind={insight.kind}>
-                <h3 className="studio-kind">
-                  {insight.kind === 'consensus' ? <CheckCheck size={15} /> : <GitFork size={14} />}
-                  {insight.kind === 'consensus' ? '共识' : '分歧'}
+              <article key={insight.insightId} className="studio-insight" data-kind={insight.withdrawnBy ? 'withdrawn' : insight.kind}>
+                <h3 className="studio-kind" aria-live="polite">
+                  {insight.withdrawnBy ? <History size={15} /> : insight.kind === 'consensus' ? <CheckCheck size={15} /> : <GitFork size={14} />}
+                  {insight.kind === 'consensus' ? '共识' : '分歧'}{insight.withdrawnBy && '已撤回'}
                 </h3>
-                <p>{insight.text}</p>
+                <p>{insight.withdrawnBy ? `原记录：“${insight.text}”` : insight.text}</p>
                 <div className="studio-sources">
-                  {insight.citations.map(({ speechId }, index) => {
+                  {insightSources(insight).map(({ speechId, label }) => {
                     const cited = speechById.get(speechId)
                     const guest = cited && guestById.get(cited.guestId)
                     if (!guest) return null
-                    const label = index === 0 ? '甲方' : index === 1 ? '乙方' : `第 ${index + 1} 条`
-                    const speakerLabel = `source-${insight.insightId}-${speechId}-guest`
+                    const speakerLabel = `source-${insight.insightId}-${speechId}-${label}-guest`
                     return (
                       <button
                         type="button"
-                        key={speechId}
+                        key={speakerLabel}
                         aria-label={`查看${label}原话`}
                         aria-controls={`speech-${speechId}`}
                         aria-describedby={speakerLabel}

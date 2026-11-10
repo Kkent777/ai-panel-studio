@@ -1,4 +1,4 @@
-import { supportsFinding } from './stance-evidence.mjs';
+import { supportsFinding, supersedingSpeech } from './stance-evidence.mjs';
 
 // Inspect the speaker's own words. Question marks in a quoted title and a
 // third party's quoted "我支持…" do not describe this speaker's speech act.
@@ -48,6 +48,7 @@ export function closingEvidence(snapshot) {
   const guests = new Map(snapshot.guests.map(guest => [guest.guestId, guest]));
   const published = new Map(snapshot.speeches.map(speech => [speech.speechId, speech]));
   const findings = snapshot.insights.slice(-12).filter(insight => {
+    if (insight.withdrawnBy) return false;
     const sources = insight.citations.map(citation => {
       const speech = published.get(citation.speechId);
       return speech && { ...guests.get(speech.guestId), ...speech };
@@ -56,15 +57,32 @@ export function closingEvidence(snapshot) {
     const last = Math.max(...sources.map(source => source.seq));
     const questions = snapshot.speeches.filter(speech => speech.seq < last && guests.get(speech.guestId)?.role === 'host')
       .map(speech => speech.text);
-    return supportedInsight(insight, sources, snapshot.topic, questions);
+    return supportedInsight(insight, sources, snapshot.topic, questions)
+      && !supersedingSpeech(insight, sources, snapshot.speeches, snapshot.topic);
   }).map(({ kind, text }) => (kind === 'consensus' ? '本场共识：' : '本场分歧：') + endSentence(text));
-  const speeches = snapshot.speeches.slice(-16).map(speech => {
+  const successors = new Map();
+  for (const speech of snapshot.speeches) {
+    const next = supersedingSpeech(null, [speech], snapshot.speeches, snapshot.topic);
+    if (next) successors.set(speech.speechId, next.speechId);
+  }
+  const current = snapshot.speeches.filter(speech => !successors.has(speech.speechId));
+  const quote = speech => {
     const guest = guests.get(speech.guestId);
     const verb = guest.role === 'host' && isQuestion(ownWords(speech.text)) && !canCitePosition({ ...speech, role: guest.role }) ? '问' : '说';
     return guest.name + verb + '：“' + speech.text + '”';
-  });
+  };
+  const speeches = current.slice(-16).map(quote);
   const summaryLines = [...new Set([...findings, ...speeches])];
-  const fallback = findings.length ? findings.slice(-3) : speeches.slice(-2);
+  const revision = snapshot.insights.findLast(insight => insight.withdrawnBy);
+  const currentEvidenceIds = new Set();
+  if (revision) {
+    for (let id of [...revision.citations.map(citation => citation.speechId), revision.withdrawnBy]) {
+      while (successors.has(id)) id = successors.get(id);
+      currentEvidenceIds.add(id);
+    }
+  }
+  const revisedQuotes = current.filter(speech => currentEvidenceIds.has(speech.speechId)).slice(-2).map(quote);
+  const fallback = findings.length ? findings.slice(-3) : revisedQuotes.length ? revisedQuotes : speeches.slice(-2);
   return { summaryLines, fallback };
 }
 

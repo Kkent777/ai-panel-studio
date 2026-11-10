@@ -88,7 +88,7 @@ export function liveInput(snapshot) {
     topic: snapshot.topic,
     guests: snapshot.guests,
     transcript: snapshot.speeches.slice(-16),
-    insights: snapshot.insights.slice(-12),
+    insights: snapshot.insights.filter(insight => !insight.withdrawnBy).slice(-12),
   };
 }
 
