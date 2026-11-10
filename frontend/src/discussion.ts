@@ -150,13 +150,13 @@ export function applyEvent(room: Snapshot, frame: RoomEvent): Snapshot {
       if (
         room.state !== 'live' ||
         seq !== cursor ||
-        !text.trim() ||
-        room.insights.some((i) => i.insightId === insightId)
+        !text.trim()
       )
         return room
       if (!validSources(room, insight)) return room
       const citations = insight.citations.map(({ speechId }) => ({ speechId }))
-      return { ...room, cursor, insights: [...room.insights, { insightId, kind, text, citations, seq }] }
+      const previous = room.insights.filter((item) => item.insightId !== insightId)
+      return { ...room, cursor, insights: [...previous, { insightId, kind, text, citations, seq }] }
     }
     case 'room.ended': {
       const { summary } = frame.data

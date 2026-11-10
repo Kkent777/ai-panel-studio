@@ -1,0 +1,376 @@
+2026-11-11 · discussion-engine · Node.js 24.22.1
+$ cd backend
+$ pnpm exec vitest run --reporter=verbose
+
+ RUN  v4.0.18 ./backend
+
+ × tests/timing.test.mjs > 阵容生成收到 429，在 Retry-After 的两秒结束后重试一次并公开名单 22ms
+   → expected { job: 'rejected', calls: 1, …(4) } to deeply equal { job: 'fulfilled', calls: 2, …(4) }
+ × tests/timing.test.mjs > 单次阵容请求超时后落一条失败事件，迟到的名单不得公开 6ms
+   → expected { atDeadline: { …(4) }, …(1) } to deeply equal { atDeadline: { …(4) }, …(1) }
+ ✓ tests/round.test.mjs > 服务端推进一个讨论步 > 阵容待确认时，讨论步不能开播或消费模型调用 8ms
+ × tests/round.test.mjs > 服务端推进一个讨论步 > 同一实录中，只有乙（工程师）提出有效反驳时播出该嘉宾的原话 10ms
+   → expected [] to deeply equal [ { speakerId: 'engineer', …(1) } ]
+ × tests/round.test.mjs > 服务端推进一个讨论步 > 同一实录中，只有丙（商户）提出有效反驳时播出该嘉宾的原话 7ms
+   → expected [] to deeply equal [ { speakerId: 'merchant', …(1) } ]
+ × tests/round.test.mjs > 服务端推进一个讨论步 > 专家全员沉默时，实录新增主持人针对当前议题的追问 7ms
+   → expected [] to deeply equal [ { speakerId: 'host', …(1) } ]
+ × tests/round.test.mjs > 服务端推进一个讨论步 > 主管连续发言又两次抢答时，持续提供有效回应的工程师在两步内获播 9ms
+   → expected [ +0, +0 ] to deeply equal [ 1, 1 ]
+   → expected [] to include 'engineer'
+ ✓ tests/rooms.test.mjs > 创建与生成阵容 > 默认四位专家，由本房议题生成一名主持人与相应专家，等待确认 17ms
+ ✓ tests/rooms.test.mjs > 创建与生成阵容 > 用户指定两位专家，由本房议题生成一名主持人与相应专家，等待确认 7ms
+ × tests/rooms.test.mjs > 创建与生成阵容 > 缺主持人的模型名单使阵容生成失败，整组不公开 10ms
+   → expected { Object (state, failurePhase, ...) } to deeply equal { state: 'failed', …(5) }
+ × tests/rooms.test.mjs > 创建与生成阵容 > 指定四位专家只到三位的模型名单使阵容生成失败，整组不公开 5ms
+   → expected { Object (state, failurePhase, ...) } to deeply equal { state: 'failed', …(5) }
+ ✓ tests/rooms.test.mjs > 创建者确认开播 > draft 房间无法提前开播 5ms
+ ✓ tests/rooms.test.mjs > 创建者确认开播 > generating 房间无法提前开播 3ms
+ × tests/rooms.test.mjs > 创建者确认开播 > 待确认名单缺主持人，拒绝请求且没有开播副作用 4ms
+   → expected { status: 200, state: 'live', …(3) } to deeply equal { status: 409, …(4) }
+ × tests/rooms.test.mjs > 创建者确认开播 > 待确认名单指定四位专家实到三位，拒绝请求且没有开播副作用 4ms
+   → expected { status: 200, state: 'live', …(3) } to deeply equal { status: 409, …(4) }
+ × tests/rooms.test.mjs > 创建者确认开播 > 两个连接同时有效确认，只发一个开播回执序号，一项生成任务仅调用一次开场 6ms
+   → expected { queuedFor: [], openingCalls: +0 } to deeply equal { queuedFor: [ 'A' ], openingCalls: 1 }
+ ✓ tests/insights.test.mjs > 直播洞察的可见性与提交边界 > 短版在讨论中只出现首问共识 9ms
+ ✓ tests/insights.test.mjs > 直播洞察的可见性与提交边界 > 长版在总结前出现引用 T13、T15 的时限分歧 11ms
+ ✓ tests/insights.test.mjs > 直播洞察的可见性与提交边界 > 拒绝异房已播原话，洞察、引用和公开事件均无部分写入 11ms
+ ✓ tests/insights.test.mjs > 直播洞察的可见性与提交边界 > 拒绝本房未播候选，洞察、引用和公开事件均无部分写入 7ms
+ × tests/insights.test.mjs > 直播洞察的可见性与提交边界 > 拒绝同一嘉宾的两条原话作为共识，洞察、引用和公开事件均无部分写入 14ms
+   → expected { rejectedSource: false, …(1) } to deeply equal { rejectedSource: true, …(1) }
+ ✓ tests/insights.test.mjs > 直播洞察的可见性与提交边界 > 拒绝同一嘉宾的两条原话作为分歧，洞察、引用和公开事件均无部分写入 6ms
+ ✓ tests/insights.test.mjs > 直播洞察的可见性与提交边界 > 合法发布一次后，持久化 SSE 与重读快照的同房同序号洞察及来源顺序一致 10ms
+ × tests/insights.test.mjs > 直播洞察的可见性与提交边界 > 缺少对应洞察记录时，提交孤立的公开事件应失败并回滚 5ms
+   → expected [Function appendOrphan] to throw an error
+   → expected { insights: +0, citations: +0, …(1) } to deeply equal { insights: +0, citations: +0, …(1) }
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 13 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/insights.test.mjs > 直播洞察的可见性与提交边界 > 拒绝同一嘉宾的两条原话作为共识，洞察、引用和公开事件均无部分写入
+AssertionError: expected { rejectedSource: false, …(1) } to deeply equal { rejectedSource: true, …(1) }
+
+- Expected
++ Received
+
+  {
+    "counts": {
+-     "citations": 0,
+-     "events": 8,
+-     "insights": 0,
++     "citations": 2,
++     "events": 9,
++     "insights": 1,
+    },
+-   "rejectedSource": true,
++   "rejectedSource": false,
+  }
+
+ ❯ tests/insights.test.mjs:106:77
+    104|     // The database can reject the citation FK; the publisher can reje…
+    105|     const rejectedSource = error?.errcode === 787 || error?.code === '…
+    106|     expect({ rejectedSource, counts: publicationCounts(filename, roomI…
+       |                                                                             ^
+    107|       rejectedSource: true, counts: before,
+    108|     });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/15]⎯
+
+ FAIL  tests/insights.test.mjs > 直播洞察的可见性与提交边界 > 缺少对应洞察记录时，提交孤立的公开事件应失败并回滚
+AssertionError: expected [Function appendOrphan] to throw an error
+ ❯ tests/insights.test.mjs:151:31
+    149|       },
+    150|     }));
+    151|     expect.soft(appendOrphan).toThrow();
+       |                               ^
+    152|     expect(publicationCounts(filename, roomId)).toEqual(before);
+    153|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/15]⎯
+
+ FAIL  tests/insights.test.mjs > 直播洞察的可见性与提交边界 > 缺少对应洞察记录时，提交孤立的公开事件应失败并回滚
+AssertionError: expected { insights: +0, citations: +0, …(1) } to deeply equal { insights: +0, citations: +0, …(1) }
+
+- Expected
++ Received
+
+  {
+    "citations": 0,
+-   "events": 6,
++   "events": 7,
+    "insights": 0,
+  }
+
+ ❯ tests/insights.test.mjs:152:49
+    150|     }));
+    151|     expect.soft(appendOrphan).toThrow();
+    152|     expect(publicationCounts(filename, roomId)).toEqual(before);
+       |                                                 ^
+    153|   });
+    154| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/15]⎯
+
+ FAIL  tests/rooms.test.mjs > 创建与生成阵容 > 缺主持人的模型名单使阵容生成失败，整组不公开
+ FAIL  tests/rooms.test.mjs > 创建与生成阵容 > 指定四位专家只到三位的模型名单使阵容生成失败，整组不公开
+AssertionError: expected { Object (state, failurePhase, ...) } to deeply equal { state: 'failed', …(5) }
+
+- Expected
++ Received
+
+  {
+-   "failureEvents": 1,
+-   "failurePhase": "generation",
+-   "members": 0,
++   "failureEvents": 0,
++   "failurePhase": null,
++   "members": 4,
+    "openingCalls": 0,
+-   "readyEvents": 0,
+-   "state": "failed",
++   "readyEvents": 1,
++   "state": "awaiting_confirmation",
+  }
+
+ ❯ tests/rooms.test.mjs:72:8
+     70|       failureEvents: eventCount(db, roomId, 'room.failed'),
+     71|       openingCalls: model.calls.opening.length,
+     72|     }).toEqual({
+       |        ^
+     73|       state: 'failed', failurePhase: 'generation', members: 0, readyEv…
+     74|     });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/15]⎯
+
+ FAIL  tests/rooms.test.mjs > 创建者确认开播 > 待确认名单缺主持人，拒绝请求且没有开播副作用
+ FAIL  tests/rooms.test.mjs > 创建者确认开播 > 待确认名单指定四位专家实到三位，拒绝请求且没有开播副作用
+AssertionError: expected { status: 200, state: 'live', …(3) } to deeply equal { status: 409, …(4) }
+
+- Expected
++ Received
+
+  {
+    "newJobs": 0,
+    "newOpenings": 0,
+-   "newStartEvents": 0,
+-   "state": "awaiting_confirmation",
+-   "status": 409,
++   "newStartEvents": 1,
++   "state": "live",
++   "status": 200,
+  }
+
+ ❯ tests/rooms.test.mjs:111:8
+    109|       newJobs: queue.jobs.length,
+    110|       newOpenings: model.calls.opening.length - beforeOpenings,
+    111|     }).toEqual({ status: 409, state: 'awaiting_confirmation', newStart…
+       |        ^
+    112|   });
+    113|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/15]⎯
+
+ FAIL  tests/rooms.test.mjs > 创建者确认开播 > 两个连接同时有效确认，只发一个开播回执序号，一项生成任务仅调用一次开场
+AssertionError: expected { queuedFor: [], openingCalls: +0 } to deeply equal { queuedFor: [ 'A' ], openingCalls: 1 }
+
+- Expected
++ Received
+
+  {
+-   "openingCalls": 1,
+-   "queuedFor": [
+-     "A",
+-   ],
++   "openingCalls": 0,
++   "queuedFor": [],
+  }
+
+ ❯ tests/rooms.test.mjs:142:10
+    140|         queuedFor: queue.jobs.map(job => job.roomId),
+    141|         openingCalls: model.calls.opening.length,
+    142|       }).toEqual({ queuedFor: [roomId], openingCalls: 1 });
+       |          ^
+    143|     } finally {
+    144|       secondWriter.close();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/15]⎯
+
+ FAIL  tests/round.test.mjs > 服务端推进一个讨论步 > 同一实录中，只有乙（工程师）提出有效反驳时播出该嘉宾的原话
+AssertionError: expected [] to deeply equal [ { speakerId: 'engineer', …(1) } ]
+
+- Expected
++ Received
+
+- [
+-   {
+-     "speakerId": "engineer",
+-     "text": "我反对等到周一。被盗的账户周末还能被用来改收款信息。",
+-   },
+- ]
++ []
+
+ ❯ tests/round.test.mjs:80:75
+     78|       .toEqual([opening, claim]);
+     79|     const published = speeches(f.filename, roomId, before.at(-1).seq);
+     80|     expect(published.map(({ speakerId, text }) => ({ speakerId, text }…
+       |                                                                           ^
+     81|       { speakerId: willingSpeaker, text: rebuttal },
+     82|     ]);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/15]⎯
+
+ FAIL  tests/round.test.mjs > 服务端推进一个讨论步 > 同一实录中，只有丙（商户）提出有效反驳时播出该嘉宾的原话
+AssertionError: expected [] to deeply equal [ { speakerId: 'merchant', …(1) } ]
+
+- Expected
++ Received
+
+- [
+-   {
+-     "speakerId": "merchant",
+-     "text": "我反对等到周一。被盗的账户周末还能被用来改收款信息。",
+-   },
+- ]
++ []
+
+ ❯ tests/round.test.mjs:80:75
+     78|       .toEqual([opening, claim]);
+     79|     const published = speeches(f.filename, roomId, before.at(-1).seq);
+     80|     expect(published.map(({ speakerId, text }) => ({ speakerId, text }…
+       |                                                                           ^
+     81|       { speakerId: willingSpeaker, text: rebuttal },
+     82|     ]);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/15]⎯
+
+ FAIL  tests/round.test.mjs > 服务端推进一个讨论步 > 专家全员沉默时，实录新增主持人针对当前议题的追问
+AssertionError: expected [] to deeply equal [ { speakerId: 'host', …(1) } ]
+
+- Expected
++ Received
+
+- [
+-   {
+-     "speakerId": "host",
+-     "text": "如果周六不能等到周一，谁能先把账户冻结？",
+-   },
+- ]
++ []
+
+ ❯ tests/round.test.mjs:97:75
+     95|     expect(f.model.calls.discussion).toHaveLength(1);
+     96|     const published = speeches(f.filename, roomId, before);
+     97|     expect(published.map(({ speakerId, text }) => ({ speakerId, text }…
+       |                                                                           ^
+     98|       { speakerId: 'host', text: question },
+     99|     ]);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/15]⎯
+
+ FAIL  tests/round.test.mjs > 服务端推进一个讨论步 > 主管连续发言又两次抢答时，持续提供有效回应的工程师在两步内获播
+AssertionError: expected [ +0, +0 ] to deeply equal [ 1, 1 ]
+
+- Expected
++ Received
+
+  [
+-   1,
+-   1,
++   0,
++   0,
+  ]
+
+ ❯ tests/round.test.mjs:130:57
+    128|
+    129|     expect(f.model.calls.discussion).toHaveLength(2);
+    130|     expect.soft(turns.map(speakers => speakers.length)).toEqual([1, 1]…
+       |                                                         ^
+    131|     expect(turns.flat()).toContain('engineer');
+    132|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/15]⎯
+
+ FAIL  tests/round.test.mjs > 服务端推进一个讨论步 > 主管连续发言又两次抢答时，持续提供有效回应的工程师在两步内获播
+AssertionError: expected [] to include 'engineer'
+ ❯ tests/round.test.mjs:131:26
+    129|     expect(f.model.calls.discussion).toHaveLength(2);
+    130|     expect.soft(turns.map(speakers => speakers.length)).toEqual([1, 1]…
+    131|     expect(turns.flat()).toContain('engineer');
+       |                          ^
+    132|   });
+    133| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/15]⎯
+
+ FAIL  tests/timing.test.mjs > 阵容生成收到 429，在 Retry-After 的两秒结束后重试一次并公开名单
+AssertionError: expected { job: 'rejected', calls: 1, …(4) } to deeply equal { job: 'fulfilled', calls: 2, …(4) }
+
+- Expected
++ Received
+
+  {
+-   "calls": 2,
++   "calls": 1,
+    "failed": 0,
+    "failurePhase": null,
+-   "job": "fulfilled",
+-   "ready": 1,
+-   "state": "awaiting_confirmation",
++   "job": "rejected",
++   "ready": 0,
++   "state": "generating",
+  }
+
+ ❯ tests/timing.test.mjs:34:94
+     32|   await vi.advanceTimersByTimeAsync(1);
+     33|   const [job] = await finished;
+     34|   expect({ job: job.status, calls: model.calls.roster.length, ...roste…
+       |                                                                                              ^
+     35|     job: 'fulfilled', calls: 2, state: 'awaiting_confirmation', failur…
+     36|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/15]⎯
+
+ FAIL  tests/timing.test.mjs > 单次阵容请求超时后落一条失败事件，迟到的名单不得公开
+AssertionError: expected { atDeadline: { …(4) }, …(1) } to deeply equal { atDeadline: { …(4) }, …(1) }
+
+- Expected
++ Received
+
+  {
+    "afterLateResult": {
+-     "failed": 1,
+-     "failurePhase": "generation",
+-     "ready": 0,
+-     "state": "failed",
++     "failed": 0,
++     "failurePhase": null,
++     "ready": 1,
++     "state": "awaiting_confirmation",
+    },
+    "atDeadline": {
+-     "failed": 1,
+-     "failurePhase": "generation",
++     "failed": 0,
++     "failurePhase": null,
+      "ready": 0,
+-     "state": "failed",
++     "state": "generating",
+    },
+  }
+
+ ❯ tests/timing.test.mjs:60:69
+     58|   }
+     59|   const timedOut = { state: 'failed', failurePhase: 'generation', read…
+     60|   expect({ atDeadline, afterLateResult: rosterResult(db, roomId) }).to…
+       |                                                                     ^
+     61|     atDeadline: timedOut, afterLateResult: timedOut,
+     62|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/15]⎯
+
+
+ Test Files  4 failed (4)
+      Tests  13 failed | 11 passed (24)
+   Start at  00:55:21
+   Duration  233ms (transform 139ms, setup 0ms, import 218ms, tests 204ms, environment 0ms)
+Exit code: 1

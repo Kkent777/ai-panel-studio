@@ -1,6 +1,6 @@
 import seeds from '../../content/seeds/rooms.json'
-import shortFixture from '../../content/fixtures/weekend-short.json'
-import longFixture from '../../content/fixtures/weekend-long.json'
+import { turns as shortTurns } from '../../content/fixtures/weekend-short.json'
+import { roomId as weekendRoomId, notice as weekendNotice, turns as longTurns } from '../../content/fixtures/weekend-long.json'
 import { applyEvent, publicGuest } from './discussion'
 import type { Guest, GuestState, Insight, RoomEvent, Snapshot } from './discussion'
 
@@ -26,7 +26,7 @@ export const sampleRooms: SampleRoom[] = seeds.map((seed) => ({
   id: seed.id,
   topic: seed.topic,
   expertCount: seed.guests.length - 1,
-  notice: seed.id === longFixture.roomId ? longFixture.notice : '虚构讨论样例。' + seed.fictionNotice,
+  notice: seed.id === weekendRoomId ? weekendNotice : '虚构讨论样例。' + seed.fictionNotice,
   hostQuestion: seed.hostQuestion,
   guests: seed.guests.map((g) => ({
     guestId: g.id,
@@ -161,7 +161,7 @@ function weekendScript(sample: SampleRoom): Script {
     ),
   ]
 
-  const turns = [...shortFixture.turns, ...longFixture.turns.slice(shortFixture.turns.length)]
+  const turns = [...shortTurns, ...longTurns.slice(shortTurns.length)]
   const focus = ['周末谁接首问', '疑似盗号的冻结时限', '向主管核对最迟冻结时间', '周末冻结能否延后']
   const followup = [
     turn(
@@ -250,12 +250,15 @@ function weekendScript(sample: SampleRoom): Script {
     ),
   ]
 
-  const findings: Finding[] = longFixture.expected.map((item) => ({
-    after: item.sourceIds[item.sourceIds.length - 1],
-    kind: item.label === '共识' ? 'consensus' : 'disagreement',
-    text: item.proposition,
-    sources: item.sourceIds,
-  }))
+  const findings: Finding[] = [
+    { after: 'T13', kind: 'consensus', text: '同意 AI 接首问', sources: ['T12', 'T13'] },
+    {
+      after: 'T15',
+      kind: 'disagreement',
+      text: '周末疑似盗号时，工程师要求马上冻结，主管认为可以等到周一',
+      sources: ['T13', 'T15'],
+    },
+  ]
   return {
     turns: [
       ...opening,
@@ -338,7 +341,7 @@ function scenarioScript(sample: SampleRoom): Script {
 }
 
 function replayFrom(sample: SampleRoom, roomId: string, joined: boolean): Replay {
-  const script = sample.id === longFixture.roomId ? weekendScript(sample) : scenarioScript(sample)
+  const script = sample.id === weekendRoomId ? weekendScript(sample) : scenarioScript(sample)
   const splitAfter = joined ? script.joinAfter : script.openAfter
 
   // Stage 02 seeds already have creation, roster generation and roster-ready events (1–3).

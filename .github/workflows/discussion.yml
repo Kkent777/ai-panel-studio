@@ -1,0 +1,42 @@
+name: Discussion checks
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install toolchain
+        run: npm install --global pnpm@11.25.0
+      - name: Database and API contracts
+        run: |
+          python -m pip install -r scripts/requirements-openapi.txt
+          node scripts/check-db.mjs --snapshot-out "$RUNNER_TEMP/snapshot.json"
+          python scripts/check-openapi.py --snapshot "$RUNNER_TEMP/snapshot.json"
+          node scripts/check-seeds.mjs
+          node scripts/check-editor.mjs
+      - name: Engine tests and types
+        working-directory: backend
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm test
+          pnpm typecheck
+      - name: Browser regressions and live HTTP/SSE
+        working-directory: frontend
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+          pnpm test:events
+          pnpm exec playwright install --with-deps chromium
+          pnpm test:e2e
+          pnpm exec playwright test --config playwright.live.config.ts
