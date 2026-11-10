@@ -16,8 +16,10 @@ const insight = z.strictObject({
   revisesId: id.nullable().optional(),
 });
 const member = z.strictObject({
-  id, role: z.enum(['host', 'expert']), name: plainText, title: plainText, stance: plainText,
-  color: z.string().regex(/^#[0-9a-f]{6}$/iu), occupation: plainText.optional(), changeCondition: plainText.optional(),
+  id, role: z.enum(['host', 'expert']), name: plainText,
+  occupation: plainText.describe('嘉宾从事的职业，主持人也须填写。'),
+  title: plainText.describe('嘉宾的头衔或具体职责。'), stance: plainText,
+  color: z.string().regex(/^#[0-9a-f]{6}$/iu), changeCondition: plainText.optional(),
 });
 
 export const proposalSchemas = {

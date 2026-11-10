@@ -377,7 +377,7 @@ components:
         guestId: { $ref: '#/components/schemas/Id' }
         role: { type: string, enum: [host, expert] }
         name: { $ref: '#/components/schemas/Text' }
-        occupation: { $ref: '#/components/schemas/Text', description: 公开职业。较早的阵容或仅有头衔时省略。 }
+        occupation: { $ref: '#/components/schemas/Text', description: 新生成阵容中每位嘉宾的公开职业。历史阵容可能仅保存头衔。 }
         title: { $ref: '#/components/schemas/Text', description: 公开头衔。没有职业字段时用此项标识嘉宾。 }
         stance: { $ref: '#/components/schemas/Text' }
         color: { type: string, minLength: 7, maxLength: 7, pattern: '^#[0-9a-fA-F]{6}$' }

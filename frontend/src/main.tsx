@@ -10,6 +10,8 @@ import { guestStateDwellMs } from './guestPresentation'
 import './base.css'
 
 const STORE = 'roundtable:rooms:v1'
+const lobbyPollMs = 2000
+type ListedRoom = { roomId: string; topic: string; state: RoomCard['state'] }
 const defaults: RoomCard[] = sampleRooms.map((s, i) => ({
   id: s.id,
   sampleId: s.id,
@@ -111,6 +113,7 @@ function App() {
   const { view, id } = useRoute()
   const [saved, setSaved] = useState<RoomCard[]>(readSaved)
   const [remoteList, setRemoteList] = useState<RoomCard[]>([])
+  const [listUnavailable, setListUnavailable] = useState(false)
   const [dialog, setDialog] = useState<{ initial?: RoomCard } | null>(null)
   const [message, setMessage] = useState('')
   const home = !view
@@ -123,16 +126,26 @@ function App() {
   }
   useEffect(() => {
     if (!apiBase || !home) return
-    let live = true
-    request<{ rooms: { roomId: string; topic: string; state: RoomCard['state'] }[] }>('/rooms')
-      .then(({ rooms }) => {
-        if (live) setRemoteList(rooms.map((r) => ({ id: r.roomId, topic: r.topic, state: r.state })))
-      })
-      .catch(() => {
-        if (live) setMessage('未连上讨论后端，仍可体验样例。')
-      })
+    const controller = new AbortController()
+    let timer: number | undefined
+    async function refreshRooms() {
+      try {
+        const { rooms } = await request<{ rooms: ListedRoom[] }>('/rooms', {
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
+          cache: 'no-store',
+        })
+        if (controller.signal.aborted) return
+        setRemoteList(rooms.map(({ roomId, topic, state }) => ({ id: roomId, topic, state })))
+        setListUnavailable(false)
+      } catch {
+        if (!controller.signal.aborted) setListUnavailable(true)
+      }
+      if (!controller.signal.aborted) timer = window.setTimeout(refreshRooms, lobbyPollMs)
+    }
+    void refreshRooms()
     return () => {
-      live = false
+      controller.abort()
+      window.clearTimeout(timer)
     }
   }, [home])
   const owned = saved.map((r) =>
@@ -201,9 +214,9 @@ function App() {
   return (
     <>
       <Header atHome={home} open={() => setDialog({})} />
-      {home && message && (
+      {home && (message || listUnavailable) && (
         <p className="lobby-notice" role="status">
-          {message}
+          {message || '未连上讨论后端，仍可体验样例。'}
         </p>
       )}
       {home ? (

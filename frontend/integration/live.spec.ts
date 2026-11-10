@@ -32,7 +32,7 @@ test('自拟题经真实 HTTP 和 SSE 从阵容走到收尾，并从浏览器原
         ['host', 'host', '邵禾', '社区记者', '核实两种归还方案。', '#516878'],
         ['keeper', 'expert', '丁明', '借伞站值班员', '当晚收伞。', '#26705A'],
         ['rider', 'expert', '方晴', '晚班公交司机', '次日交还。', '#A95D42'],
-      ].map(([id, role, name, title, stance, color]) => ({ id, role, name, title, stance, color }))
+      ].map(([id, role, name, title, stance, color]) => ({ id, role, name, occupation: title, title, stance, color }))
     },
     async open() {
       calls.opening++
