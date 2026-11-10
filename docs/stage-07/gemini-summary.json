@@ -1,0 +1,21 @@
+{
+  "model": "gemini-3.1-flash-lite",
+  "archiveRoomId": "8594e924-5ac4-4d7e-b056-93f13a5587e6",
+  "restoredInsightSeq": 34,
+  "state": "ended",
+  "attempts": [
+    {
+      "phase": "summary",
+      "retry": 0,
+      "outcome": "success"
+    }
+  ],
+  "retries": 0,
+  "offeredLines": 8,
+  "selectedLines": [
+    "本场分歧：在资源分配的逻辑上，专家们对“高质量创作产出”与“公共空间包容性”的优先排序存在根本性分歧。"
+  ],
+  "summary": "本场分歧：在资源分配的逻辑上，专家们对“高质量创作产出”与“公共空间包容性”的优先排序存在根本性分歧。",
+  "failure": null,
+  "endedEvents": 1
+}
