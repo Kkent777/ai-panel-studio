@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
 const id = z.string().trim().min(1).max(100);
-const plainText = z.string().trim().min(1).max(1200).refine(value => !/^[{\[`]|[\u0000-\u0008]/u.test(value));
+export const maxPublicTextLength = 1200;
+const plainText = z.string().trim().min(1).max(maxPublicTextLength).refine(value => !/^[{\[`]|[\u0000-\u0008]/u.test(value));
 export const utterance = plainText.refine(value =>
   value.split(/[。！？!?]+|\.(?=\s|$)/u).filter(part => part.trim()).length <= 2
 );
