@@ -2,6 +2,10 @@
 
 观众可以从一条分歧跳回本房两位嘉宾的原话。想先看效果，打开固定的「周末客服」样例即可。想让嘉宾讨论自己的问题，需要在本地启动后端，由 Gemini 生成阵容、发言和总结。
 
+## 应聘材料
+
+[核心 Prompt 记录（01–07 原文、对应提交与追加纠偏）](submission/prompt-record.md) · [开发工作流说明（PDF）](submission/workflow.pdf)
+
 ## 技术分工
 
 | 技术 | 在一场讨论中负责什么 |
@@ -68,6 +72,8 @@ VITE_API_BASE_URL=http://127.0.0.1:3001 pnpm --dir frontend dev
 
 同一前端仍可从大厅进入固定样例。若自拟议题的按钮显示「保存草稿」，请用上面的 `VITE_API_BASE_URL` 命令重启前端。若显示「生成样例阵容」，请先在下拉框选「自拟议题」。改端口时，前端的 API 地址应指向后端 `PORT`，后端的 `FRONTEND_ORIGIN` 应与浏览器实际打开的前端来源完全一致。
 
+如果 5173 已占用，在两个终端分别用 `FRONTEND_ORIGIN=http://127.0.0.1:5174 pnpm --dir backend start` 和 `VITE_API_BASE_URL=http://127.0.0.1:3001 pnpm --dir frontend dev --port 5174` 启动，然后访问 [5174 上的大厅](http://127.0.0.1:5174/)。只看无 Key 固定样例时，运行 `pnpm --dir frontend dev --port 5174` 即可。
+
 ## HTTP 与直播接口
 
 下列路径相对于后端地址，默认是 `http://127.0.0.1:3001`。将 `{roomId}` 替换为建场时取得的 ID。生成阵容和确认开播需要请求头 `Authorization: Bearer <ownerToken>`。分享房间链接时只传房间 ID。
@@ -125,6 +131,7 @@ python3.12 -m venv "$work_dir/venv"
 "$work_dir/venv/bin/python" scripts/check-openapi.py --snapshot "$work_dir/room-a.json"
 node scripts/check-seeds.mjs
 node scripts/check-editor.mjs
+node scripts/check-stage06-review.mjs
 ```
 
 ## 设计与验收资料
